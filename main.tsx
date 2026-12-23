@@ -62,6 +62,7 @@ function Studio() {
     [err, error] = useState(""),
     [loading, load] = useState(""),
     [playing, play] = useState(false);
+  const [model, setModel] = useState(""), [threshold, setThreshold] = useState(-35), [minimum, setMinimum] = useState(0.4);
   const player = useRef<HTMLVideoElement>(null);
   const p = all.find((x) => x.id === pid) || all[0],
     m = p?.media.find((x) => x.file === mid) || p?.media[0];
@@ -101,7 +102,10 @@ function Studio() {
     if (name) perform(async () => choose((await api("/api", { name })).id));
   }
   function edit(action: string, body: unknown = null) {
-    perform(() => api(url + "/" + m.file + "/" + action, body));
+    const params = new URLSearchParams();
+    if (action === "speech" && model) params.set("model", model);
+    if (action === "detect") { params.set("threshold", String(threshold)); params.set("minimum", String(minimum)); }
+    perform(() => api(url + "/" + m.file + "/" + action + "?" + params.toString(), body));
   }
   const total =
     p?.media.flatMap((x) => x.ranges).reduce((s, [a, b]) => s + b - a, 0) || 0;
@@ -269,6 +273,9 @@ function Studio() {
               <h3>Pré-montage</h3>
               {m ? (
                 <fieldset disabled={busy}>
+                  <label>Seuil silence (dB) <input type="number" min={-80} max={-10} value={threshold} onChange={e => setThreshold(Number(e.target.value))} /></label>
+                  <label>Durée minimale (s) <input type="number" min={0.1} max={5} step={0.1} value={minimum} onChange={e => setMinimum(Number(e.target.value))} /></label>
+                  <label>Modèle Whisper <select value={model} onChange={e => setModel(e.target.value)}><option value="">Par défaut</option>{["tiny","base","small","medium","large-v3","turbo"].map(x => <option key={x}>{x}</option>)}</select></label>
                   <button disabled={!m.audio} onClick={() => edit("detect")}>
                     <AudioLines />
                     Détecter les silences
