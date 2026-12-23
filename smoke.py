@@ -46,6 +46,18 @@ def smoke():
             with page.expect_download() as dl:
                 page.get_by_text("Exporter OTIO").click()
             assert dl.value.path().stat().st_size > 100
+            page.locator("video").first.evaluate("(v) => {v.currentTime = 0.48}")
+            page.get_by_text("Couper au curseur").click()
+            page.get_by_label("Retirer l’extrait 2").click()
+            page.get_by_text("Timeline · 0.48 s").wait_for()
+            page.get_by_text("Annuler").click()
+            page.get_by_text("Timeline · 1.00 s").wait_for()
+            page.get_by_text("Créer le MP4").click()
+            page.get_by_text("Voir le montage").click(timeout=30000)
+            page.get_by_text("Fermer").click()
+            with page.expect_download() as mp4:
+                page.get_by_text("Télécharger MP4").click()
+            assert mp4.value.path().read_bytes()[4:8] == b"ftyp"
             browser.close()
         finally:
             proc.terminate()

@@ -32,6 +32,7 @@ type Project = {
   media: Media[];
   busy: boolean;
   status: string;
+  render?: string;
   history?: unknown[];
 };
 const time = (ms: number) => (ms / 1000).toFixed(2) + " s";
@@ -64,7 +65,9 @@ function Studio() {
     [err, error] = useState(""),
     [loading, load] = useState(""),
     [playing, play] = useState(false);
-  const [model, setModel] = useState(""), [threshold, setThreshold] = useState(-35), [minimum, setMinimum] = useState(0.4);
+  const [model, setModel] = useState(""),
+    [threshold, setThreshold] = useState(-35),
+    [minimum, setMinimum] = useState(0.4);
   const player = useRef<HTMLVideoElement>(null);
   const p = all.find((x) => x.id === pid) || all[0],
     m = p?.media.find((x) => x.file === mid) || p?.media[0];
@@ -88,6 +91,7 @@ function Studio() {
   }, [all]);
   async function perform(task: () => Promise<void>, label = "Enregistrement…") {
     error("");
+    player.current?.pause();
     load(label);
     play(false);
     try {
@@ -106,8 +110,25 @@ function Studio() {
   function edit(action: string, body: unknown = null) {
     const params = new URLSearchParams();
     if (action === "speech" && model) params.set("model", model);
-    if (action === "detect") { params.set("threshold", String(threshold)); params.set("minimum", String(minimum)); }
-    perform(() => api(url + "/" + m.file + "/" + action + "?" + params.toString(), body));
+    if (action === "detect") {
+      params.set("threshold", String(threshold));
+      params.set("minimum", String(minimum));
+    }
+    perform(() =>
+      api(url + "/" + m.file + "/" + action + "?" + params.toString(), body),
+    );
+  }
+  const preview = useRef<HTMLDialogElement>(null);
+  function split(markers: number[]) {
+    const ranges = m.ranges.flatMap(([a, b]) => {
+      const points = [a, ...markers.filter((t) => a < t && t < b), b];
+      return points.slice(1).map((end, i) => [points[i], end]);
+    });
+    if (ranges.length === m.ranges.length) {
+      error("Place le curseur à l’intérieur d’un extrait à couper.");
+      return;
+    }
+    edit("cut", ranges);
   }
   const total =
     p?.media.flatMap((x) => x.ranges).reduce((s, [a, b]) => s + b - a, 0) || 0;
@@ -155,16 +176,69 @@ function Studio() {
         <>
           <section>
             <h2>{p.name}</h2>
+            <button
+              disabled={busy}
+              onClick={() => {
+                const name = prompt("Renommer le projet", p.name)?.trim();
+                if (name) perform(() => api(url + "/rename", { name }));
+              }}
+            >
+              Renommer
+            </button>
             <div className="space" />
             {total > 0 && !busy && (
               <>
                 {p.media.some((x) => x.words.length > 0) && (
                   <a href={url + "/export/srt"}>Sous-titres SRT</a>
                 )}
-                <a className="accent" href={url + "/export/otio"}>
+                <a href={url + "/export/otio"}>
                   <Download />
                   Exporter OTIO
                 </a>
+                {p.render ? (
+                  <>
+                    <button
+                      onClick={() => {
+                        player.current?.pause();
+                        play(false);
+                        preview.current?.showModal();
+                      }}
+                    >
+                      Voir le montage
+                    </button>
+                    <dialog
+                      ref={preview}
+                      onClose={(e) =>
+                        e.currentTarget.querySelector("video")?.pause()
+                      }
+                    >
+                      <section>
+                        <h3>Montage · {time(total)}</h3>
+                        <div className="space" />
+                        <button onClick={() => preview.current?.close()}>
+                          Fermer
+                        </button>
+                      </section>
+                      <video
+                        controls
+                        preload="none"
+                        src={url + "/movie/" + p.render}
+                      />
+                    </dialog>
+                    <a
+                      className="accent"
+                      href={url + "/movie/" + p.render + "?download=true"}
+                    >
+                      <Download />
+                      Télécharger MP4
+                    </a>
+                  </>
+                ) : (
+                  <button className="accent" onClick={() => edit("render")}>
+                    <Film />
+                    Créer le MP4
+                  </button>
+                )}
               </>
             )}
           </section>
@@ -275,9 +349,46 @@ function Studio() {
               <h3>Pré-montage</h3>
               {m ? (
                 <fieldset disabled={busy}>
-                  <label>Seuil silence (dB) <input type="number" min={-80} max={-10} value={threshold} onChange={e => setThreshold(Number(e.target.value))} /></label>
-                  <label>Durée minimale (s) <input type="number" min={0.1} max={5} step={0.1} value={minimum} onChange={e => setMinimum(Number(e.target.value))} /></label>
-                  <label>Modèle Whisper <select value={model} onChange={e => setModel(e.target.value)}><option value="">Par défaut</option>{["tiny","base","small","medium","large-v3","turbo"].map(x => <option key={x}>{x}</option>)}</select></label>
+                  <label>
+                    Seuil silence (dB){" "}
+                    <input
+                      type="number"
+                      min={-80}
+                      max={-10}
+                      value={threshold}
+                      onChange={(e) => setThreshold(Number(e.target.value))}
+                    />
+                  </label>
+                  <label>
+                    Durée minimale (s){" "}
+                    <input
+                      type="number"
+                      min={0.1}
+                      max={5}
+                      step={0.1}
+                      value={minimum}
+                      onChange={(e) => setMinimum(Number(e.target.value))}
+                    />
+                  </label>
+                  <label>
+                    Modèle Whisper{" "}
+                    <select
+                      value={model}
+                      onChange={(e) => setModel(e.target.value)}
+                    >
+                      <option value="">Par défaut</option>
+                      {[
+                        "tiny",
+                        "base",
+                        "small",
+                        "medium",
+                        "large-v3",
+                        "turbo",
+                      ].map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </select>
+                  </label>
                   <button disabled={!m.audio} onClick={() => edit("detect")}>
                     <AudioLines />
                     Détecter les silences
@@ -298,8 +409,37 @@ function Studio() {
                     Transcrire
                   </button>
                   <p>{m.words.map((w) => w[2]).join("")}</p>
-                  <button disabled={!m.video} onClick={() => edit("scenes")}>Détecter les scènes</button>
-                  {m.scenes?.map(t => <button key={t} onClick={() => { if (player.current) { play(false); player.current.currentTime = t / 1000; } }}>Scène · {time(t)}</button>)}
+                  <button disabled={!m.video} onClick={() => edit("scenes")}>
+                    Détecter les scènes
+                  </button>
+                  {m.scenes?.map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => {
+                        if (player.current) {
+                          play(false);
+                          player.current.currentTime = t / 1000;
+                        }
+                      }}
+                    >
+                      Scène · {time(t)}
+                    </button>
+                  ))}
+                  {!!m.scenes?.length && (
+                    <button onClick={() => split(m.scenes!)}>
+                      Découper par scène
+                    </button>
+                  )}
+                  <button
+                    onClick={() =>
+                      split([
+                        Math.round((player.current?.currentTime || 0) * 1000),
+                      ])
+                    }
+                  >
+                    <Scissors />
+                    Couper au curseur
+                  </button>
                   <h3>Plages retenues · secondes</h3>
                   {m.ranges.map(([a, b], i) => (
                     <form
@@ -337,6 +477,18 @@ function Studio() {
                         defaultValue={b / 1000}
                       />
                       <button>OK</button>
+                      <button
+                        type="button"
+                        aria-label={"Retirer l’extrait " + (i + 1)}
+                        onClick={() =>
+                          edit(
+                            "cut",
+                            m.ranges.filter((_, j) => i !== j),
+                          )
+                        }
+                      >
+                        ×
+                      </button>
                     </form>
                   ))}
                 </fieldset>
@@ -348,7 +500,12 @@ function Studio() {
           <article>
             <section>
               <h3>Timeline · {time(total)}</h3>
-              <button disabled={busy || !m || !p.history?.length} onClick={() => edit("undo")}><Undo2 /> Annuler</button>
+              <button
+                disabled={busy || !m || !p.history?.length}
+                onClick={() => edit("undo")}
+              >
+                <Undo2 /> Annuler
+              </button>
               <div className="space" />
               {m && (
                 <>
