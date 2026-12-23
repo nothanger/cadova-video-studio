@@ -15,6 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import assistant_api as assistant
 import engine
+import effects
 import models
 from threading import Event
 import projects as documents
@@ -184,10 +185,33 @@ def rename(pid: str, body: Name):
         save(c, p)
 
 
+@app.get("/api/{pid}/events")
+def events(pid: str):
+    with db() as c:
+        return effects.events(get(c, pid))
+
+
+@app.post("/api/{pid}/animate")
+def animate(pid: str, body: effects.Style):
+    with db() as c:
+        p = get(c, pid, True)
+        if not p.get("render"):
+            raise HTTPException(409, "Générer le montage avant l’habillage")
+        p.update(style=body.model_dump(), busy=True, status="Rendu des effets")
+        p.pop("styled", None)
+        save(c, p)
+    app.state.jobs[pid] = Event()
+    app.state.pool.submit(process, p, p["media"][0], "animate")
+
+
 @app.get("/api/{pid}/movie/{version}")
 def movie(pid: str, version: str, download: bool = False):
     with db() as c:
         p = get(c, pid)
+    if p.get("render") and version == p.get("styled"):
+        return FileResponse(
+            root / (p["id"] + "-styled.mp4"), filename="cadova-effets.mp4"
+        )
     path = root / (p["id"] + ".mp4")
     if version != p.get("render") or not path.is_file():
         raise HTTPException(404, "Relancer le rendu")
@@ -284,6 +308,7 @@ def correct(pid: str, mid: str, body: Correction):
         words[body.index][2] = (" " if old.startswith(" ") else "") + " ".join(
             body.text.split()
         )
+        p.pop("styled", None)
         p["status"] = "Sous-titres enregistrés"
         save(c, p)
 
@@ -308,7 +333,11 @@ def process(
     try:
         check()
         path = root / m["file"]
-        if action == "analyze":
+        if action == "animate":
+            effects.animate(p, root, check)
+            p["styled"] = uuid4().hex
+            status = "MP4 animé prêt"
+        elif action == "analyze":
             report("Analyse locale · LM Studio")
             try:
                 m["review"] = assistant.analyze(m)
@@ -324,6 +353,7 @@ def process(
             status = "Modèle installé · " + model
         elif action == "render":
             engine.render(p, root, report)
+            p.pop("styled", None)
             p["render"] = uuid4().hex
             status = "MP4 prêt"
         elif action == "detect":
@@ -342,6 +372,7 @@ def process(
         else:
             m["words"], device = engine.transcribe(path, report, model)
             m.pop("review", None)
+            p.pop("styled", None)
             status = f"{len(m['words'])} mots · {device.upper()}"
         if action != "render":
             check()

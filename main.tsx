@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -39,6 +40,8 @@ type Project = {
   busy: boolean;
   status: string;
   render?: string;
+  styled?: string;
+  style?: { title: string; captions: boolean; transitions: boolean };
   redo?: unknown[];
   history?: unknown[];
 };
@@ -65,7 +68,9 @@ async function api(url = "/api", body?: unknown) {
   }
   return r.json();
 }
+const Motion = lazy(() => import("./Motion"));
 function Studio() {
+  const [motion, showMotion] = useState(false);
   const [all, set] = useState<Project[]>([]),
     [pid, choose] = useState(""),
     [mid, select] = useState(""),
@@ -264,6 +269,31 @@ function Studio() {
                     >
                       Voir le montage
                     </button>
+                    <button
+                      onClick={() => {
+                        player.current?.pause();
+                        showMotion(true);
+                      }}
+                    >
+                      Habillage
+                    </button>
+                    {motion && (
+                      <Suspense fallback={<small>Chargement…</small>}>
+                        <Motion
+                          url={url}
+                          version={p.render}
+                          style={p.style}
+                          close={() => showMotion(false)}
+                          submit={(opts) => {
+                            showMotion(false);
+                            perform(() => api(url + "/animate", opts));
+                          }}
+                        />
+                      </Suspense>
+                    )}
+                    {p.styled && (
+                      <a href={url + "/movie/" + p.styled}>MP4 animé</a>
+                    )}
                     <dialog
                       ref={preview}
                       onClose={(e) =>

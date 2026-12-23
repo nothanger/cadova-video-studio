@@ -25,3 +25,7 @@ Six modèles autorisés, état du cache, téléchargement volontaire, suivi par 
 ## Assistance
 
 Onze tests et Chromium passés. Contrat HTTP de LM Studio testé par transport simulé, refus des plages invalides et validation humaine. Aucun modèle de conversation réel connecté. Routes pour agent désactivées par défaut. Voir API.md.
+
+## Habillage
+
+Licence Remotion 4.0.551 vérifiée dans LICENSE.md du paquet et sur le dépôt officiel. Gratuité pour particuliers, organismes sans but lucratif et sociétés de trois employés au plus, sous conditions. Lecteur chargé à la demande. Les événements de montage alimentent le lecteur React et un export ASS via FFmpeg. Les rendus ne sont pas identiques au pixel près. Douze tests Linux et parcours navigateur jusqu’au second MP4 passés.

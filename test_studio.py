@@ -377,3 +377,22 @@ def test_agent(client, tmp_path, monkeypatch):
     assert (
         assistant.analyze({"duration": 900, "words": [[0, 800, "Intro"]]}) == proposal
     )
+
+
+def test_effects(client, tmp_path):
+    import effects
+
+    c = client
+    url, base = sample(c, tmp_path)
+    assert c.post(url + "/animate", json={}).status_code == 409
+    c.post(base + "cut", json=[[0, 480], [1000, 1520]])
+    assert c.get(url + "/events").json()["cuts"] == [480]
+    c.post(base + "render")
+    p = wait(c)
+    assert c.post(url + "/animate", json={"title": "Cadova"}).is_success
+    result = wait(c)
+    assert result["render"] == p["render"]
+    assert c.get(url + "/movie/" + result["styled"]).content[4:8] == b"ftyp"
+    result["media"][0]["words"] = [[1100, 1300, " Bienvenue"]]
+    assert effects.events(result)["words"] == [[580, 780, "Bienvenue"]]
+    assert "Bienvenue" in effects.script(result)
