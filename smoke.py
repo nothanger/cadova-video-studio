@@ -39,7 +39,7 @@ def smoke():
                     time.sleep(0.1)
             page.goto(f"http://127.0.0.1:{port}")
             page.get_by_text("Créer un projet").click()
-            page.locator("input[type=file]").set_input_files(path)
+            page.locator("input[accept*=audio]").set_input_files(path)
             page.get_by_text("Détecter les silences").click()
             page.get_by_text("Garder 1 extrait").click()
             page.get_by_text("Montage enregistré").wait_for()

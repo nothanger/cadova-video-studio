@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import engine
+import projects as documents
+from starlette.background import BackgroundTask
 
 root = Path(os.getenv("CADOVA_HOME", Path.home() / ".cadova-video")).resolve()
 
@@ -48,9 +50,18 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost
 
 @app.middleware("http")
 async def local(request, next_call):
+    origin = request.headers.get("origin")
+    if origin and origin != "http://" + request.headers.get("host", ""):
+        return Response(status_code=403)
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        return Response(status_code=403)
     if request.method != "GET" and request.headers.get("x-cadova") != "1":
         return Response(status_code=403)
-    return await next_call(request)
+    response = await next_call(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    return response
 
 
 def get(c, pid, write=False):
@@ -94,6 +105,37 @@ def create(body: Name):
     return p
 
 
+@app.get("/api/{pid}/backup")
+def backup(pid: str):
+    with db() as c:
+        p = get(c, pid, True)
+    path = root / (uuid4().hex + ".zip")
+    try:
+        documents.archive(p, root, path)
+        return FileResponse(
+            path,
+            filename="cadova.zip",
+            background=BackgroundTask(path.unlink, missing_ok=True),
+        )
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+
+
+@app.post("/api/restore")
+def restore(file: UploadFile):
+    created = []
+    try:
+        p = documents.recover(file.file, root, created)
+        with db() as c:
+            save(c, p)
+        return p
+    except Exception as exc:
+        for path in created:
+            path.unlink(missing_ok=True)
+        raise HTTPException(422, "Sauvegarde illisible : " + str(exc)[:180])
+
+
 @app.post("/api/{pid}/import")
 def upload(pid: str, file: UploadFile):
     with db() as c:
@@ -110,6 +152,7 @@ def upload(pid: str, file: UploadFile):
         with db() as c:
             p = get(c, pid, True)
             p.pop("render", None)
+            p.pop("redo", None)
             p["media"].append(m)
             p["status"] = "Import terminé"
             save(c, p)
@@ -203,15 +246,9 @@ def edit(
         items = p["media"]
         index = items.index(m)
         if action in ("cut", "left", "right"):
-            history = p.setdefault("history", [])
-            history.append(
-                [
-                    {"file": x["file"], "ranges": [list(r) for r in x["ranges"]]}
-                    for x in items
-                ]
-            )
-            del history[:-50]
-        if action in ("cut", "undo", "left", "right"):
+            documents.snapshot(p, "history")
+            p.pop("redo", None)
+        if action in ("cut", "undo", "redo", "left", "right"):
             p.pop("render", None)
         if action == "render":
             if not any(x["ranges"] for x in items):
@@ -231,27 +268,16 @@ def edit(
                 else "Chargement du modèle local",
             )
         elif action == "cut":
-            last = 0
-            if ranges is None:
-                raise HTTPException(422, "Plages manquantes")
-            for a, b in ranges:
-                if not last <= a < b <= m["duration"]:
-                    raise HTTPException(422, "Points de coupe invalides")
-                last = b
+            try:
+                documents.validate_ranges(ranges, m["duration"])
+            except ValueError as exc:
+                raise HTTPException(422, str(exc))
             m["ranges"] = ranges
-        elif action == "undo":
-            history = p.get("history", [])
-            if not history:
-                raise HTTPException(409, "Aucune modification à annuler")
-            snapshot = history.pop()
-            by_file = {x["file"]: x for x in items}
-            restored = []
-            for entry in snapshot:
-                item = by_file.pop(entry["file"], None)
-                if item is not None:
-                    item["ranges"] = entry["ranges"]
-                    restored.append(item)
-            p["media"] = restored + list(by_file.values())
+        elif action in ("undo", "redo"):
+            try:
+                documents.restore_edit(p, "history" if action == "undo" else "redo")
+            except ValueError as exc:
+                raise HTTPException(409, str(exc))
         elif action in ("left", "right"):
             items.insert(
                 max(0, index + (-1 if action == "left" else 1)), items.pop(index)

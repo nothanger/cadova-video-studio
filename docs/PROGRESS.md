@@ -9,3 +9,7 @@ Découpe au curseur et par scène, retrait, renommage, rendu MP4 CPU 720p25 H.26
 ## Distribution
 
 Inno Setup par utilisateur avec raccourcis et interface compilée, lanceur contrôlant FFmpeg et Python, installation pip au premier démarrage, workflow Windows avec tests et artefact. Le dossier de données reste hors du répertoire désinstallé. Vérification Linux de l’import du lanceur. EXE et installation sur PC à confirmer.
+
+## Persistance
+
+Rétablissement, annulation et ordre des sources conservés. Une sauvegarde ZIP contient le document et les médias. La restauration crée une copie avec de nouveaux identifiants, les plages, l’option audio et les mots. Elle écarte les caches et l’historique de l’ancien projet. Contrôle d’origine, d’hôte et du redémarrage après interruption. Huit tests Linux passés.

@@ -1,4 +1,5 @@
 """Desktop entrypoint. Open the browser only after Uvicorn has bound the port."""
+
 import asyncio
 import webbrowser
 
@@ -13,4 +14,4 @@ class Desktop(uvicorn.Server):
 
 
 if __name__ == "__main__":
-    asyncio.run(Desktop(uvicorn.Config("app:app",host="127.0.0.1",port=8765)).serve())
+    asyncio.run(Desktop(uvicorn.Config("app:app", host="127.0.0.1", port=8765)).serve())

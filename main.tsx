@@ -33,6 +33,7 @@ type Project = {
   busy: boolean;
   status: string;
   render?: string;
+  redo?: unknown[];
   history?: unknown[];
 };
 const time = (ms: number) => (ms / 1000).toFixed(2) + " s";
@@ -68,6 +69,7 @@ function Studio() {
   const [model, setModel] = useState(""),
     [threshold, setThreshold] = useState(-35),
     [minimum, setMinimum] = useState(0.4);
+  const pendingSeek = useRef<number | null>(null);
   const player = useRef<HTMLVideoElement>(null);
   const p = all.find((x) => x.id === pid) || all[0],
     m = p?.media.find((x) => x.file === mid) || p?.media[0];
@@ -132,6 +134,7 @@ function Studio() {
   }
   const total =
     p?.media.flatMap((x) => x.ranges).reduce((s, [a, b]) => s + b - a, 0) || 0;
+  const restore = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -157,6 +160,26 @@ function Studio() {
             ))}
           </select>
         )}
+        <input
+          ref={restore}
+          type="file"
+          accept=".zip"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file)
+              perform(async () => {
+                const data = new FormData();
+                data.append("file", file);
+                choose((await api("/api/restore", data)).id);
+              }, "Restauration…");
+          }}
+        />
+        <button disabled={busy} onClick={() => restore.current?.click()}>
+          Restaurer un ZIP
+        </button>
+        {p && !busy && <a href={url + "/backup"}>Sauvegarder</a>}
         <button onClick={create}>
           <FolderPlus />
           Nouveau projet
@@ -299,6 +322,13 @@ function Studio() {
                     key={m.file}
                     controls
                     ref={player}
+                    onLoadedMetadata={(e) => {
+                      if (pendingSeek.current !== null) {
+                        e.currentTarget.currentTime =
+                          pendingSeek.current / 1000;
+                        pendingSeek.current = null;
+                      }
+                    }}
                     src={url + "/source/" + m.file}
                     onError={() =>
                       error(
@@ -506,6 +536,12 @@ function Studio() {
               >
                 <Undo2 /> Annuler
               </button>
+              <button
+                disabled={busy || !m || !p.redo?.length}
+                onClick={() => edit("redo")}
+              >
+                Rétablir
+              </button>
               <div className="space" />
               {m && (
                 <>
@@ -534,6 +570,12 @@ function Studio() {
                         onClick={() => {
                           select(x.file);
                           play(false);
+                          const v = player.current;
+                          if (v) {
+                            v.pause();
+                            if (m === x) v.currentTime = a / 1000;
+                            else pendingSeek.current = a;
+                          }
                         }}
                       >
                         {x.name}

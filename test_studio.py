@@ -239,3 +239,43 @@ def test_av_cuts(tmp_path):
     with pytest.raises(ValueError, match="trop court"):
         engine.render(project, tmp_path, lambda _: None)
     assert output.exists()
+
+
+def sample(c, tmp_path):
+    url = "/api/" + c.post("/api", json={"name": "Test"}).json()["id"]
+    path = tmp_path / "tone.wav"
+    engine.run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=2", path)
+    assert c.post(
+        url + "/import", files={"file": (path.name, path.read_bytes())}
+    ).is_success
+    return url, url + "/" + wait(c)["media"][0]["file"] + "/"
+
+
+def test_recovery(client, tmp_path):
+    c = client
+    assert c.get("/api", headers={"Origin": "https://example.com"}).status_code == 403
+    assert c.get("/api", headers={"Host": "example.com"}).status_code == 400
+    url, base = sample(c, tmp_path)
+    assert c.post(base + "cut", json=[[100, 800]]).is_success
+    assert c.post(base + "undo").is_success
+    assert c.post(base + "redo").is_success
+    data = c.get(url + "/backup").content
+    assert not list(tmp_path.glob("*.zip"))
+    restored = c.post("/api/restore", files={"file": ("copy.zip", data)}).json()
+    assert restored["media"][0]["ranges"] == [[100, 800]]
+    assert restored["media"][0]["file"] != wait(c)["media"][0]["file"]
+    assert (
+        c.post("/api/restore", files={"file": ("copy.zip", b"bad")}).status_code == 422
+    )
+    assert c.post(base + "undo").is_success
+    assert c.post(base + "cut", json=[]).is_success
+    assert c.post(base + "redo").status_code == 409
+    with app.db() as conn:
+        proj = app.get(conn, restored["id"])
+        proj["busy"] = True
+        app.save(conn, proj)
+    with TestClient(app.app, base_url="http://localhost") as restarted:
+        assert any(
+            p["status"].startswith("Interrompu") and not p["busy"]
+            for p in restarted.get("/api").json()
+        )
