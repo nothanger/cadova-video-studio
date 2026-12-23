@@ -8,11 +8,13 @@ if ($SpeechFile) { $SpeechFile = (Resolve-Path -LiteralPath $SpeechFile).Path }
 Set-Location $PSScriptRoot
 $python = '.\.venv\Scripts\python.exe'
 if (!(Test-Path $python)) { throw 'Lancer Install.ps1 avant la verification.' }
-foreach ($tool in 'ffmpeg','ffprobe','npm.cmd') {
+foreach ($tool in 'ffmpeg','ffprobe') {
     Get-Command $tool -ErrorAction Stop | Out-Null
 }
+if (Test-Path package.json) {
 & npm.cmd run build
 if ($LASTEXITCODE -ne 0) { throw 'Compilation impossible.' }
+} elseif (!(Test-Path 'dist\index.html')) { throw 'Interface absente.' }
 $env:HF_HUB_OFFLINE = '1'
 & $python -m pytest -q
 if ($LASTEXITCODE -ne 0) { throw 'Tests locaux en echec.' }

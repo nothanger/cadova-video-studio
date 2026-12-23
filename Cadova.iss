@@ -14,9 +14,11 @@ UninstallDisplayName=Cadova Video Studio
 [Files]
 Source: "dist\*"; DestDir: "{app}\dist"; Flags: recursesubdirs ignoreversion
 Source: "*.py"; DestDir: "{app}"; Flags: ignoreversion
-Source: "*.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "Start.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "Verify.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "*.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "docs\REMOTION-LICENSE.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "requirements.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

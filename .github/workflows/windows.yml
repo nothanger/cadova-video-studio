@@ -39,3 +39,35 @@ jobs:
           name: Cadova-Windows-0.2
           path: artifacts/*.exe
           if-no-files-found: error
+      - name: Exercise packaged install and uninstall
+        run: |
+          $dest = "$env:RUNNER_TEMP\Cadova test"
+          $exe = (Get-ChildItem artifacts\*.exe).FullName
+          $proc = Start-Process $exe -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dest`""
+          if ($proc.ExitCode -ne 0) { throw "Install failed" }
+          Push-Location $dest
+          try {
+            if (!(Test-Path 'dist\index.html')) { throw 'Missing UI' }
+            python -c "import app, launch, effects, models, assistant_api"
+            if ($LASTEXITCODE -ne 0) { throw "Missing module" }
+          } finally { Pop-Location }
+          $proc = Start-Process "$dest\unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT /NORESTART'
+          if ($proc.ExitCode -ne 0 -or (Test-Path "$dest\app.py")) { throw "Uninstall failed" }
+  attach:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/cadova-studio-v0.2'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Cadova-Windows-0.2
+      - name: Attach installer only to the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh release view v0.2.0 --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
+            sha256sum *.exe > SHA256SUMS.txt
+            gh release upload v0.2.0 *.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          fi

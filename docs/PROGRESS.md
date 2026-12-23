@@ -29,3 +29,7 @@ Onze tests et Chromium passés. Contrat HTTP de LM Studio testé par transport s
 ## Habillage
 
 Licence Remotion 4.0.551 vérifiée dans LICENSE.md du paquet et sur le dépôt officiel. Gratuité pour particuliers, organismes sans but lucratif et sociétés de trois employés au plus, sous conditions. Lecteur chargé à la demande. Les événements de montage alimentent le lecteur React et un export ASS via FFmpeg. Les rendus ne sont pas identiques au pixel près. Douze tests Linux et parcours navigateur jusqu’au second MP4 passés.
+
+## Installation
+
+Le premier build Windows e12b628 a produit un EXE. Le téléchargement direct des artefacts Actions depuis le Cloud a renvoyé HTTP 403. Le workflow vérifie maintenant aussi l’installation et la désinstallation silencieuses, puis joint le binaire et son SHA-256 uniquement à la release brouillon existante.
