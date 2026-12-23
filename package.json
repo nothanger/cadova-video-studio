@@ -1,0 +1,31 @@
+{
+  "name": "cadova-video-studio",
+  "version": "0.2.0",
+  "description": "",
+  "scripts": {
+    "build": "tsc --noEmit --strict --jsx react-jsx --allowSyntheticDefaultImports --moduleResolution bundler --module esnext --target es2022 --skipLibCheck main.tsx && vite build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nothanger/cadova-video-studio.git"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/nothanger/cadova-video-studio/issues"
+  },
+  "homepage": "https://github.com/nothanger/cadova-video-studio#readme",
+  "dependencies": {
+    "@remotion/player": "4.0.551",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "lucide-react": "^1.95.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "4.0.551",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}
