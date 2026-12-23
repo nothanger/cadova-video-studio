@@ -86,6 +86,18 @@ def sounds(path, duration, threshold=-35, minimum=0.4):
     return result
 
 
+def scenes(path, duration, sensitivity=0.35):
+    if not 0.05 <= sensitivity <= 0.95:
+        raise ValueError("Sensibilité invalide")
+    log = run("ffmpeg", "-nostdin", "-hide_banner", "-protocol_whitelist",
+              "file", "-i", path, "-map", "0:v:0", "-an",
+              "-vf", f"select=gt(scene\\,{sensitivity}),showinfo",
+              "-f", "null", "-").stderr
+    return sorted({round(float(t) * 1000) for t in
+                   re.findall(r"pts_time:([-+\\d.eE]+)", log)
+                   if 0 < float(t) * 1000 < duration})
+
+
 def devices():
     mode = os.getenv("CADOVA_DEVICE", "auto")
     if mode == "auto":
