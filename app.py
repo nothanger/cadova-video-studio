@@ -139,6 +139,9 @@ def process(p, m, action, model=None, threshold=-35, minimum=0.4):
         if action == "detect":
             m["sounds"] = engine.sounds(path, m["duration"], threshold, minimum)
             status = "Détection terminée"
+        elif action == "scenes":
+            m["scenes"] = engine.scenes(path, m["duration"])
+            status = f"{len(m['scenes'])} changements de scène"
         else:
             m["words"], device = engine.transcribe(path, report, model)
             status = f"{len(m['words'])} mots · {device.upper()}"
@@ -163,8 +166,10 @@ def edit(pid: str, mid: str, action: str, ranges: list[tuple[int, int]] | None =
             history = p.setdefault("history", [])
             history.append([{"file": x["file"], "ranges": [list(r) for r in x["ranges"]]} for x in items])
             del history[:-50]
-        if action in ("detect", "speech"):
-            if not m["audio"]:
+        if action in ("detect", "speech", "scenes"):
+            if action == "scenes" and not m["video"]:
+                raise HTTPException(422, "Aucune piste vidéo")
+            if action != "scenes" and not m["audio"]:
                 raise HTTPException(422, "Aucune piste sonore")
             p.update(
                 busy=True,
