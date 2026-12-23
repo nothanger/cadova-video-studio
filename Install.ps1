@@ -1,4 +1,4 @@
-param([switch]$WithWhisper)
+param([switch]$WithWhisper, [ValidateSet('tiny','base','small','medium','large-v3','turbo')][string]$Model = 'tiny')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 foreach ($tool in 'py','node','npm.cmd','ffmpeg','ffprobe') {
@@ -16,6 +16,6 @@ Invoke-Checked 'npm.cmd' @('ci')
 Invoke-Checked 'npm.cmd' @('run','build')
 if ($WithWhisper) {
     $env:HF_HUB_OFFLINE = "0"
-    Invoke-Checked $python @('-c',"from faster_whisper.utils import download_model; download_model('tiny')")
+    Invoke-Checked $python @('-c',"from faster_whisper.utils import download_model; download_model('$Model')")
 }
 Write-Host 'Installation terminee. Lancez .\Start.ps1'
