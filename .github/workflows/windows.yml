@@ -50,6 +50,9 @@ jobs:
             if (!(Test-Path 'dist\index.html')) { throw 'Missing UI' }
             python -c "import app, launch, effects, models, assistant_api"
             if ($LASTEXITCODE -ne 0) { throw "Missing module" }
+            & .\Cadova.cmd --verify
+            if ($LASTEXITCODE -ne 0) { throw "First launch failed" }
+            & .\Verify.ps1
           } finally { Pop-Location }
           $proc = Start-Process "$dest\unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT /NORESTART'
           if ($proc.ExitCode -ne 0 -or (Test-Path "$dest\app.py")) { throw "Uninstall failed" }

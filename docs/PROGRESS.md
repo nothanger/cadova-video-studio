@@ -41,3 +41,7 @@ Whisper tourne dans un processus jetable par tentative. Libération de la mémoi
 ## Interface
 
 Préférences centralisées, persistées dans le navigateur, catalogue et installation de modèle avant import. Chromium a appliqué une marge de 180 ms puis lancé les deux rendus. Le test différencie la fenêtre active des boîtes de dialogue fermées.
+
+## Lanceur
+
+Le raccourci propose WinGet si FFmpeg ou Python manque, avec accord local avant installation. Le mode --verify installe les dépendances comme au premier lancement puis lance les tests sans démarrer le navigateur. La CI le teste depuis le répertoire installé.
