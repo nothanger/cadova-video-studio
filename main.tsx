@@ -43,8 +43,8 @@ type Project = {
   render?: string;
   styled?: string;
   style?: { title: string; captions: boolean; transitions: boolean };
-  redo?: unknown[];
-  history?: unknown[];
+  canRedo?: number;
+  canUndo?: number;
 };
 const time = (ms: number) => (ms / 1000).toFixed(2) + " s";
 async function api(url = "/api", body?: unknown) {
@@ -94,7 +94,7 @@ function Studio() {
     busy = !!loading || p?.busy;
   async function sync() {
     try {
-      set(await api());
+      set(await api("/api?compact=true"));
       setCatalog(await api("/api/models"));
     } catch (e) {
       error(String(e));
@@ -312,7 +312,16 @@ function Studio() {
                         controls
                         preload="none"
                         src={url + "/movie/" + p.render}
-                      />
+                      >
+                        {p.media.some((x) => x.words.length > 0) && (
+                          <track
+                            kind="captions"
+                            src={url + "/captions.vtt"}
+                            label="Transcription"
+                            default
+                          />
+                        )}
+                      </video>
                     </dialog>
                     <a
                       className="accent"
@@ -699,13 +708,13 @@ function Studio() {
             <section>
               <h3>Timeline · {time(total)}</h3>
               <button
-                disabled={busy || !m || !p.history?.length}
+                disabled={busy || !m || !p.canUndo}
                 onClick={() => edit("undo")}
               >
                 <Undo2 /> Annuler
               </button>
               <button
-                disabled={busy || !m || !p.redo?.length}
+                disabled={busy || !m || !p.canRedo}
                 onClick={() => edit("redo")}
               >
                 Rétablir

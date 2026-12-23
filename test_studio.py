@@ -423,3 +423,24 @@ def test_cancel_native_work(tmp_path):
             engine.run(sys.executable, "-c", "import time;time.sleep(10)")
     finally:
         engine.cancellation.reset(token)
+
+
+def test_cut_boundaries(client, tmp_path):
+    import timeline
+
+    p = {
+        "media": [
+            {
+                "words": [[90, 110, " A"], [180, 220, " <B>"], [290, 340, " C"]],
+                "ranges": [[0, 100], [100, 200], [300, 320]],
+            }
+        ]
+    }
+    assert timeline.events(p)["words"] == [[100, 110, "A"], [200, 220, "C"]]
+    p["media"][0]["ranges"] = [[150, 250]]
+    assert "&lt;B&gt;" in timeline.subtitles(p, True)
+    url, base = sample(client, tmp_path)
+    client.post(base + "cut", json=[[100, 800]])
+    doc = client.get("/api?compact=true").json()[0]
+    assert doc["canUndo"] == 1 and "history" not in doc
+    assert client.get(url + "/captions.vtt").text.startswith("WEBVTT")

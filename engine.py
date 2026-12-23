@@ -8,6 +8,7 @@ from contextvars import ContextVar
 import opentimelineio as otio
 
 from models import NAMES
+from timeline import subtitles
 
 cancellation = ContextVar("cancel", default=None)
 
@@ -198,10 +199,6 @@ def transcribe(path, report, model_name=None):
                 ) from exc
 
 
-def stamp(t):
-    return f"{t // 3600000:02}:{t // 60000 % 60:02}:{t // 1000 % 60:02},{t % 1000:03}"
-
-
 def export(project, root):
     S = otio.schema
     R = otio.opentime.RationalTime
@@ -210,14 +207,14 @@ def export(project, root):
         return otio.opentime.TimeRange(R(start, 1000), R(end - start, 1000))
 
     timeline = S.Timeline(name=project["name"])
-    cues = []
-    offset = 0
+    populated = False
     for kind in ("Video", "Audio"):
         track = S.Track(name=kind, kind=kind)
         timeline.tracks.append(track)
         for m in project["media"]:
             path = root / m["file"]
             for a, b in m["ranges"]:
+                populated = True
                 if m[kind.lower()]:
                     ref = S.ExternalReference(
                         target_url=path.as_uri(), available_range=span(0, m["duration"])
@@ -229,30 +226,10 @@ def export(project, root):
                     )
                 else:
                     track.append(S.Gap(duration=R(b - a, 1000)))
-                if kind == "Audio":
-                    line = ""
-                    start = end = a
-                    for x, y, w in m["words"]:
-                        if a <= (x + y) / 2 < b and y > x:
-                            if line and (
-                                len(line + w) > 52 or x - end > 650 or y - start > 4500
-                            ):
-                                cues.append(
-                                    (offset + start - a, offset + end - a, line)
-                                )
-                                line = ""
-                            if not line:
-                                start = max(x, a)
-                            end = min(y, b)
-                            line += w
-                    if line:
-                        cues.append((offset + start - a, offset + end - a, line))
-                    offset += b - a
-    if not offset:
+    if not populated:
         raise ValueError("Montage vide")
-    return otio.adapters.write_to_string(timeline, adapter_name="otio_json"), "".join(
-        f"{i}\n{stamp(x)} --> {stamp(y)}\n{s.strip()}\n\n"
-        for i, (x, y, s) in enumerate(cues, 1)
+    return otio.adapters.write_to_string(timeline, adapter_name="otio_json"), subtitles(
+        project
     )
 
 

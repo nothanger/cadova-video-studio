@@ -21,6 +21,7 @@ import engine
 import models
 import projects as documents
 import speech
+import timeline as timing
 
 root = Path(os.getenv("CADOVA_HOME", Path.home() / ".cadova-video")).resolve()
 
@@ -100,9 +101,14 @@ class Name(BaseModel):
 
 
 @app.get("/api")
-def projects():
+def projects(compact: bool = False):
     with db() as c:
-        return [json.loads(r[0]) for r in c.execute("select data from projects")]
+        sql = "select data from projects"
+        if compact:
+            sql = """select json_set(json_remove(data,'$.history','$.redo'),
+              '$.canUndo',coalesce(json_array_length(data,'$.history'),0),
+              '$.canRedo',coalesce(json_array_length(data,'$.redo'),0)) from projects"""
+        return [json.loads(r[0]) for r in c.execute(sql)]
 
 
 @app.post("/api")
@@ -492,10 +498,27 @@ def edit(
         )
 
 
+@app.get("/api/{pid}/captions.vtt")
+def web_captions(pid: str):
+    with db() as c:
+        p = get(c, pid)
+    return Response(
+        timing.subtitles(p, True),
+        media_type="text/vtt",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @app.get("/api/{pid}/export/{fmt}")
 def download(pid: str, fmt: str):
     with db() as c:
         p = get(c, pid, True)
+    if fmt == "srt" and any(m["ranges"] for m in p["media"]):
+        return Response(
+            timing.subtitles(p),
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": 'attachment; filename="cadova.srt"'},
+        )
     try:
         timeline, srt = engine.export(p, root)
     except ValueError as exc:

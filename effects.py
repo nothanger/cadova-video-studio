@@ -6,32 +6,13 @@ from tempfile import TemporaryDirectory
 
 from pydantic import BaseModel, Field
 
+from timeline import events
+
 
 class Style(BaseModel):
     title: str = Field(default="", max_length=60)
     captions: bool = True
     transitions: bool = True
-
-
-def events(p):
-    t = 0
-    cuts = []
-    words = []
-    for m in p["media"]:
-        index = 0
-        for a, b in m["ranges"]:
-            while index < len(m["words"]):
-                x, y, text = m["words"][index]
-                middle = (x + y) / 2
-                if middle >= b:
-                    break
-                if middle >= a and y > x:
-                    words.append([t + max(x, a) - a, t + min(b, y) - a, text.strip()])
-                index += 1
-            if t:
-                cuts.append(t)
-            t += b - a
-    return dict(words=words, cuts=cuts, duration=t)
 
 
 def ts(ms):
