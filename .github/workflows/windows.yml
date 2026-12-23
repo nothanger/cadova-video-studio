@@ -34,10 +34,17 @@ jobs:
           $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $compiler)) { choco install innosetup -y --no-progress }
           & $compiler Cadova.iss
+      - name: Assemble portable build
+        run: |
+          New-Item -ItemType Directory -Path portable | Out-Null
+          Copy-Item dist,docs,*.py,Cadova.cmd,Start.ps1,Verify.ps1,requirements.txt,README.md -Destination portable -Recurse
+          Compress-Archive -Path portable\* -DestinationPath artifacts\Cadova-Video-Studio-0.2-portable.zip
       - uses: actions/upload-artifact@v4
         with:
           name: Cadova-Windows-0.2
-          path: artifacts/*.exe
+          path: |
+            artifacts/*.exe
+            artifacts/*.zip
           if-no-files-found: error
       - name: Exercise packaged install and uninstall
         run: |
@@ -71,6 +78,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$(gh release view v0.2.0 --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
-            sha256sum *.exe > SHA256SUMS.txt
-            gh release upload v0.2.0 *.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+            sha256sum *.exe *.zip > SHA256SUMS.txt
+            gh release upload v0.2.0 *.exe *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
           fi
