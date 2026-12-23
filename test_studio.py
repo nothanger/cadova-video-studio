@@ -1,8 +1,11 @@
 import time
-import pytest
+
 import opentimelineio as otio
+import pytest
 from fastapi.testclient import TestClient
-import app, engine
+
+import app
+import engine
 
 
 @pytest.fixture
@@ -114,3 +117,27 @@ def test_failure(client, tmp_path, monkeypatch):
     assert "Erreur" in wait(c)["status"]
     assert c.post(url + "/" + m["file"] + "/cut", json=[]).is_success
     assert c.get(url + "/export/otio").status_code == 422
+
+
+def test_gpu_fallback(monkeypatch):
+    import ctranslate2
+    import faster_whisper
+
+    monkeypatch.setenv("CADOVA_DEVICE", "auto")
+    monkeypatch.setattr(ctranslate2, "get_cuda_device_count", lambda: 1)
+    attempts = []
+
+    class Model:
+        def __init__(self, name, device, compute_type, local_files_only):
+            attempts.append((device, compute_type))
+            assert local_files_only
+            if device == "cuda":
+                raise RuntimeError("CUDA unavailable")
+
+        def transcribe(self, path, **options):
+            assert options["vad_filter"]
+            return [], None
+
+    monkeypatch.setattr(faster_whisper, "WhisperModel", Model)
+    assert engine.transcribe("test", lambda _: None) == ([], "cpu")
+    assert attempts == [("cuda", "float16"), ("cpu", "int8")]

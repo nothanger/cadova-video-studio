@@ -1,5 +1,8 @@
-import os, json, subprocess, re
-from pathlib import Path
+import json
+import os
+import re
+import subprocess
+
 import opentimelineio as otio
 
 
@@ -158,6 +161,7 @@ def export(project, root):
                     track.append(S.Gap(duration=R(b - a, 1000)))
                 if kind == "Audio":
                     line = ""
+                    start = end = a
                     for x, y, w in m["words"]:
                         if a <= (x + y) / 2 < b and y > x:
                             if line and (
