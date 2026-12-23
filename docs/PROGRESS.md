@@ -53,3 +53,9 @@ Sur Linux, une mesure de engine.export sur 1 000 plages de 2 600 ms espacées de
 ## Vérification hors ligne facultative
 
 Avec Tiny en cache et FFmpeg incluant flite, python -m qa.real_whisper a généré une phrase anglaise, importé le WAV via l’API, transcrit 14 mots sur CPU dans le processus isolé, corrigé le premier mot, appliqué deux coupes, vérifié le VTT et le SRT puis produit le MP4 et décodé intégralement sa variante animée.
+
+## Point de reprise 0.2
+
+La révision e05b9ce a passé le workflow Windows [51229836389](https://github.com/nothanger/cadova-video-studio/actions/runs/51229836389), y compris le premier démarrage en mode vérification dans le dossier installé, la préparation du venv, Verify.ps1 et la désinstallation. L’EXE intermédiaire f676e73 a été téléchargé depuis la release brouillon et son SHA-256 confirmé. La suite ajoute WebVTT, l’optimisation de parcours et la vérification Tiny facultative.
+
+La PR #1 cible main sans fusion. Les contrôles du dernier commit sont accessibles dans son onglet Checks. La release v0.2.0 doit rester en brouillon. Reprendre par les essais VIRG de ROADMAP.md. Le serveur GitHub Actions Windows ne remplace ni le PC physique, ni Kdenlive, ni CUDA. Les autres moteurs Whisper, le débit réel de la 4070 SUPER et LM Studio ne sont pas validés. Pas de connecteur Voice Studio.
