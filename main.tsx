@@ -22,6 +22,10 @@ type Media = {
   video: string;
   audio: boolean;
   ranges: Range[];
+  review?: {
+    summary: string;
+    keep: { start: number; end: number; reason: string }[];
+  };
   enhanced?: boolean;
   threshold?: number;
   sounds?: Range[];
@@ -619,6 +623,38 @@ function Studio() {
                           Suivant
                         </button>
                       </section>
+                    </details>
+                  )}
+                  {!!m.words.length && (
+                    <button onClick={() => edit("analyze")}>
+                      Analyser avec LM Studio
+                    </button>
+                  )}
+                  {m.review && (
+                    <details open>
+                      <summary>Proposition à vérifier</summary>
+                      <p>{m.review.summary}</p>
+                      {m.review.keep.map((x) => (
+                        <p key={x.start}>
+                          {time(x.start)} → {time(x.end)} · {x.reason}
+                        </p>
+                      ))}
+                      <button
+                        onClick={() => {
+                          if (
+                            confirm(
+                              "Remplacer les plages de cette source par la proposition ?",
+                            )
+                          )
+                            edit(
+                              "cut",
+                              m.review!.keep.map((x) => [x.start, x.end]),
+                            );
+                        }}
+                      >
+                        Appliquer ces plages
+                      </button>
+                      <button onClick={() => edit("dismiss")}>Ignorer</button>
                     </details>
                   )}
                   <button disabled={!m.video} onClick={() => edit("scenes")}>

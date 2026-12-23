@@ -7,12 +7,13 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+import assistant_api as assistant
 import engine
 import models
 from threading import Event
@@ -210,6 +211,34 @@ def listen(pid: str, mid: str, start: int = 0, enhanced: bool = False):
         raise HTTPException(422, "Impossible de décoder cet extrait")
 
 
+@app.get("/agent/projects", dependencies=[Depends(assistant.authorize)])
+def agent_projects():
+    return [
+        dict(
+            id=p["id"],
+            name=p["name"],
+            media=[
+                {key: m[key] for key in ("file", "duration", "name", "words", "ranges")}
+                for m in p["media"]
+            ],
+        )
+        for p in projects()
+    ]
+
+
+@app.post("/agent/{pid}/{mid}/propose", dependencies=[Depends(assistant.authorize)])
+def propose(pid: str, mid: str, body: assistant.Review):
+    with db() as c:
+        p = get(c, pid, True)
+        m = media(p, mid)
+        try:
+            m["review"] = assistant.validate(body, m)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        p["status"] = "Proposition à vérifier"
+        save(c, p)
+
+
 class Cancelled(Exception):
     pass
 
@@ -247,6 +276,7 @@ class Correction(BaseModel):
 def correct(pid: str, mid: str, body: Correction):
     with db() as c:
         p = get(c, pid, True)
+        media(p, mid).pop("review", None)
         words = media(p, mid)["words"]
         if body.index >= len(words):
             raise HTTPException(422, "Mot absent")
@@ -278,7 +308,17 @@ def process(
     try:
         check()
         path = root / m["file"]
-        if action == "install":
+        if action == "analyze":
+            report("Analyse locale · LM Studio")
+            try:
+                m["review"] = assistant.analyze(m)
+            except Exception as exc:
+                raise ValueError(
+                    "LM Studio · vérifier le serveur local, le modèle et la réponse JSON. "
+                    + str(exc)[:160]
+                ) from exc
+            status = "Proposition à vérifier"
+        elif action == "install":
             report("Téléchargement de " + model + " · Hugging Face")
             models.fetch(model, check)
             status = "Modèle installé · " + model
@@ -301,6 +341,7 @@ def process(
             status = f"{len(m['scenes'])} changements de scène"
         else:
             m["words"], device = engine.transcribe(path, report, model)
+            m.pop("review", None)
             status = f"{len(m['words'])} mots · {device.upper()}"
         if action != "render":
             check()
@@ -348,6 +389,12 @@ def edit(
             if not any(x["ranges"] for x in items):
                 raise HTTPException(422, "Montage vide")
             p.update(busy=True, status="Rendu en attente")
+        elif action == "analyze":
+            if not m["words"]:
+                raise HTTPException(422, "Transcription nécessaire")
+            p.update(busy=True, status="Analyse en attente")
+        elif action == "dismiss":
+            m.pop("review", None)
         elif action == "install":
             p.update(busy=True, status="Téléchargement en attente")
         elif action in ("detect", "speech", "scenes"):
@@ -374,6 +421,7 @@ def edit(
             except ValueError as exc:
                 raise HTTPException(422, str(exc))
             m["ranges"] = ranges
+            m.pop("review", None)
         elif action in ("undo", "redo"):
             try:
                 documents.restore_edit(p, "history" if action == "undo" else "redo")

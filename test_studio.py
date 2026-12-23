@@ -334,3 +334,46 @@ def test_speech_controls(client, tmp_path, monkeypatch):
     from faster_whisper.audio import decode_audio
 
     assert len(decode_audio(str(tmp_path / mid))) == 32000
+
+
+def test_agent(client, tmp_path, monkeypatch):
+    import assistant_api as assistant
+
+    c = client
+    url, base = sample(c, tmp_path)
+    assert c.get("/agent/projects").status_code == 403
+    monkeypatch.setenv("CADOVA_AGENT_TOKEN", "t" * 36)
+    c.headers["Authorization"] = "Bearer " + "t" * 36
+    data = c.get("/agent/projects").json()[0]
+    endpoint = base.replace("/api/", "/agent/") + "propose"
+    proposal = {
+        "summary": "Coupe",
+        "keep": [{"start": 0, "end": 2400, "reason": "Intro"}],
+    }
+    assert c.post(endpoint, json=proposal).status_code == 422
+    proposal["keep"][0]["end"] = 800
+    assert c.post(endpoint, json=proposal).is_success
+    assert wait(c)["media"][0]["ranges"] == data["media"][0]["ranges"]
+    assert c.post(base + "dismiss").is_success
+    assert "review" not in wait(c)["media"][0]
+    assert c.post(base + "analyze").status_code == 422
+    import httpx, json
+
+    real = httpx.Client
+
+    def reply(request):
+        assert request.url.host == "127.0.0.1"
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": "test"}]})
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": json.dumps(proposal)}}]}
+        )
+
+    monkeypatch.setattr(
+        assistant.httpx,
+        "Client",
+        lambda **kw: real(transport=httpx.MockTransport(reply), **kw),
+    )
+    assert (
+        assistant.analyze({"duration": 900, "words": [[0, 800, "Intro"]]}) == proposal
+    )

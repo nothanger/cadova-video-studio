@@ -21,3 +21,7 @@ Seuil adaptatif calculé sur les crêtes des 60 premières secondes, marge régl
 ## Whisper
 
 Six modèles autorisés, état du cache, téléchargement volontaire, suivi par segment, annulation coopérative et correction des mots en conservant les horodatages. Dix tests et Chromium passés. La première transcription réelle avec PyAV 19.1 échouait sur metadata_errors. PyAV 16.1 fixé, test de décodage ajouté. Tiny téléchargé hors Git (75 Mo) a reconnu les 14 mots anglais de la voix synthétique FFmpeg flite sur CPU. Les cinq autres modèles, le français et CUDA restent à vérifier.
+
+## Assistance
+
+Onze tests et Chromium passés. Contrat HTTP de LM Studio testé par transport simulé, refus des plages invalides et validation humaine. Aucun modèle de conversation réel connecté. Routes pour agent désactivées par défaut. Voir API.md.
