@@ -49,3 +49,7 @@ Le raccourci propose WinGet si FFmpeg ou Python manque, avec accord local avant 
 ## Mesure et sous-titres
 
 Sur Linux, une mesure de engine.export sur 1 000 plages de 2 600 ms espacées de 400 ms et 30 000 mots de 80 ms tous les 100 ms est passée de 2,836 à 0,117 s. Pic du processus mesuré avec getrusage, 37 580 puis 37 452 Kio. Les tailles OTIO et SRT sont restées identiques. Mesure ponctuelle, sans média, inférence ou encodage vidéo. Les exports et les effets avancent désormais dans les mots par ordre temporel. Suivi d’état compact et historique omis de la réponse UI. WebVTT activé sur le montage. Quatorze tests et Chromium passés.
+
+## Vérification hors ligne facultative
+
+Avec Tiny en cache et FFmpeg incluant flite, python -m qa.real_whisper a généré une phrase anglaise, importé le WAV via l’API, transcrit 14 mots sur CPU dans le processus isolé, corrigé le premier mot, appliqué deux coupes, vérifié le VTT et le SRT puis produit le MP4 et décodé intégralement sa variante animée.
