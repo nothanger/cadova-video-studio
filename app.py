@@ -159,6 +159,10 @@ def edit(pid: str, mid: str, action: str, ranges: list[tuple[int, int]] | None =
         m = media(p, mid)
         items = p["media"]
         index = items.index(m)
+        if action in ("cut", "left", "right"):
+            history = p.setdefault("history", [])
+            history.append([{"file": x["file"], "ranges": [list(r) for r in x["ranges"]]} for x in items])
+            del history[:-50]
         if action in ("detect", "speech"):
             if not m["audio"]:
                 raise HTTPException(422, "Aucune piste sonore")
@@ -177,6 +181,19 @@ def edit(pid: str, mid: str, action: str, ranges: list[tuple[int, int]] | None =
                     raise HTTPException(422, "Points de coupe invalides")
                 last = b
             m["ranges"] = ranges
+        elif action == "undo":
+            history = p.get("history", [])
+            if not history:
+                raise HTTPException(409, "Aucune modification à annuler")
+            snapshot = history.pop()
+            by_file = {x["file"]: x for x in items}
+            restored = []
+            for entry in snapshot:
+                item = by_file.pop(entry["file"], None)
+                if item is not None:
+                    item["ranges"] = entry["ranges"]
+                    restored.append(item)
+            p["media"] = restored + list(by_file.values())
         elif action in ("left", "right"):
             items.insert(
                 max(0, index + (-1 if action == "left" else 1)), items.pop(index)
