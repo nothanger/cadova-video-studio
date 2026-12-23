@@ -5,21 +5,22 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
+from threading import Event
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import assistant_api as assistant
-import engine
 import effects
+import engine
 import models
-from threading import Event
 import projects as documents
-from starlette.background import BackgroundTask
+import speech
 
 root = Path(os.getenv("CADOVA_HOME", Path.home() / ".cadova-video")).resolve()
 
@@ -46,7 +47,11 @@ async def lifespan(app):
     with ThreadPoolExecutor(max_workers=1) as pool:
         app.state.pool = pool
         app.state.jobs = {}
-        yield
+        try:
+            yield
+        finally:
+            for flag in list(app.state.jobs.values()):
+                flag.set()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -330,6 +335,7 @@ def process(
                 (status, p["id"]),
             )
 
+    token = engine.cancellation.set(check)
     try:
         check()
         path = root / m["file"]
@@ -370,7 +376,7 @@ def process(
             m["scenes"] = engine.scenes(path, m["duration"])
             status = f"{len(m['scenes'])} changements de scène"
         else:
-            m["words"], device = engine.transcribe(path, report, model)
+            m["words"], device = speech.transcribe(path, report, model, check)
             m.pop("review", None)
             p.pop("styled", None)
             status = f"{len(m['words'])} mots · {device.upper()}"
@@ -382,6 +388,8 @@ def process(
         status = "Traitement annulé"
     except Exception as e:
         status = "Erreur · " + str(e)[:500]
+    finally:
+        engine.cancellation.reset(token)
     p.update(busy=False, status=status)
     with db() as c:
         app.state.jobs.pop(p["id"], None)

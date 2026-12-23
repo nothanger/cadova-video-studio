@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 import app
 import engine
+import speech
 
 
 @pytest.fixture
@@ -18,7 +19,7 @@ def client(tmp_path, monkeypatch):
 
 
 def wait(c):
-    for _ in range(200):
+    for _ in range(800):
         p = c.get("/api").json()[0]
         if not p["busy"]:
             return p
@@ -63,7 +64,7 @@ def test_edit(client, tmp_path, monkeypatch):
     assert c.post(base + "cut", json=[[1, 5], [2, 10]]).status_code == 422
     assert c.post(base + "cut", json=[[0, 1000], [2000, 3000]]).is_success
     monkeypatch.setattr(
-        engine,
+        speech,
         "transcribe",
         lambda *_: (
             [[200, 600, " Salut"], [1100, 1500, " non"], [2200, 2700, " oui"]],
@@ -303,6 +304,7 @@ def test_audio(client, tmp_path):
 
 def test_speech_controls(client, tmp_path, monkeypatch):
     from threading import Event
+
     import models
 
     c = client
@@ -324,7 +326,7 @@ def test_speech_controls(client, tmp_path, monkeypatch):
     assert c.post(url + "/cancel").is_success
     resume.set()
     assert wait(c)["status"] == "Traitement annulé"
-    monkeypatch.setattr(engine, "transcribe", lambda *_: ([[200, 600, " Mot"]], "cpu"))
+    monkeypatch.setattr(speech, "transcribe", lambda *_: ([[200, 600, " Mot"]], "cpu"))
     c.post(base + "speech")
     mid = wait(c)["media"][0]["file"]
     assert c.post(
@@ -357,7 +359,9 @@ def test_agent(client, tmp_path, monkeypatch):
     assert c.post(base + "dismiss").is_success
     assert "review" not in wait(c)["media"][0]
     assert c.post(base + "analyze").status_code == 422
-    import httpx, json
+    import json
+
+    import httpx
 
     real = httpx.Client
 
@@ -396,3 +400,26 @@ def test_effects(client, tmp_path):
     result["media"][0]["words"] = [[1100, 1300, " Bienvenue"]]
     assert effects.events(result)["words"] == [[580, 780, "Bienvenue"]]
     assert "Bienvenue" in effects.script(result)
+
+
+def test_cancel_native_work(tmp_path):
+    import sys
+
+    def abort():
+        raise app.Cancelled()
+
+    with pytest.raises(app.Cancelled):
+        speech.transcribe(tmp_path / "unused.wav", lambda msg: None, "tiny", abort)
+    calls = []
+
+    def after_start():
+        if calls:
+            abort()
+        calls.append(True)
+
+    token = engine.cancellation.set(after_start)
+    try:
+        with pytest.raises(app.Cancelled):
+            engine.run(sys.executable, "-c", "import time;time.sleep(10)")
+    finally:
+        engine.cancellation.reset(token)

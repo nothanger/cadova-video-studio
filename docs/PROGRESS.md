@@ -33,3 +33,7 @@ Licence Remotion 4.0.551 vérifiée dans LICENSE.md du paquet et sur le dépôt 
 ## Installation
 
 Le premier build Windows e12b628 a produit un EXE. Le téléchargement direct des artefacts Actions depuis le Cloud a renvoyé HTTP 403. Le workflow vérifie maintenant aussi l’installation et la désinstallation silencieuses, puis joint le binaire et son SHA-256 uniquement à la release brouillon existante.
+
+## Résilience
+
+Whisper tourne dans un processus jetable par tentative. Libération de la mémoire GPU à sa fermeture et repli CPU en mode auto si la tentative CUDA plante. La transcription Tiny réelle isolée a retrouvé les 14 mots. Annulation vérifiée dans les processus de transcription et de traitement FFmpeg. Treize tests Linux passés. La détection du niveau ambiant et la requête HTTP LM Studio peuvent attendre leur délai maximal avant arrêt.

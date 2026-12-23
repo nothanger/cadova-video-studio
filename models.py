@@ -1,8 +1,8 @@
 """Whitelist and offline inspection of Whisper models. Download only on explicit request."""
 
 import os
-import sys
 import subprocess
+import sys
 from pathlib import Path
 
 NAMES = ("tiny", "base", "small", "medium", "large-v3", "turbo")

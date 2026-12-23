@@ -2,18 +2,45 @@ import json
 import os
 import re
 import subprocess
+import time
+from contextvars import ContextVar
 
 import opentimelineio as otio
+
 from models import NAMES
+
+cancellation = ContextVar("cancel", default=None)
 
 
 def run(*args):
-    p = subprocess.run(
-        args, capture_output=True, encoding="utf8", errors="replace", timeout=3600
-    )
-    if p.returncode:
-        raise ValueError(p.stderr[-500:])
-    return p
+    check = cancellation.get()
+    if check:
+        check()
+    deadline = time.monotonic() + 3600
+    with subprocess.Popen(
+        args,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        encoding="utf8",
+        errors="replace",
+    ) as proc:
+        try:
+            while True:
+                try:
+                    out, err = proc.communicate(timeout=0.4 if check else 3600)
+                    break
+                except subprocess.TimeoutExpired:
+                    if check:
+                        check()
+                    if time.monotonic() >= deadline:
+                        raise
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        if proc.returncode:
+            raise ValueError(err[-500:])
+        return subprocess.CompletedProcess(args, proc.returncode, out, err)
 
 
 def probe(path):
@@ -231,8 +258,8 @@ def export(project, root):
 
 def render(project, root, report):
     """Bound memory by normalizing one clip at a time. Encode AAC only once."""
-    from tempfile import TemporaryDirectory
     from pathlib import Path
+    from tempfile import TemporaryDirectory
 
     clips = [(m, a, b) for m in project["media"] for a, b in m["ranges"]]
     if not clips:
@@ -318,6 +345,8 @@ def render(project, root, report):
             "+faststart",
             output,
         )
+        if cancellation.get():
+            cancellation.get()()
         output.replace(root / (project["id"] + ".mp4"))
 
 

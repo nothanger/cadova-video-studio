@@ -58,12 +58,12 @@ def smoke():
             with page.expect_download() as mp4:
                 page.get_by_text("Télécharger MP4").click()
             assert mp4.value.path().read_bytes()[4:8] == b"ftyp"
-            page.get_by_text("Habillage",exact=True).click()
+            page.get_by_text("Habillage", exact=True).click()
             page.get_by_placeholder("Titre animé").fill("Mon film")
             page.get_by_text("Rendre avec effets").click()
             with page.expect_download() as styled:
-                page.get_by_text("MP4 animé",exact=True).click(timeout=30000)
-            assert styled.value.path().read_bytes()[4:8]==b"ftyp"
+                page.get_by_text("MP4 animé", exact=True).click(timeout=30000)
+            assert styled.value.path().read_bytes()[4:8] == b"ftyp"
             browser.close()
         finally:
             proc.terminate()
