@@ -23,6 +23,7 @@ type Media = {
   audio: boolean;
   ranges: Range[];
   sounds?: Range[];
+  scenes?: number[];
   words: [number, number, string][];
 };
 type Project = {
@@ -297,6 +298,8 @@ function Studio() {
                     Transcrire
                   </button>
                   <p>{m.words.map((w) => w[2]).join("")}</p>
+                  <button disabled={!m.video} onClick={() => edit("scenes")}>Détecter les scènes</button>
+                  {m.scenes?.map(t => <button key={t} onClick={() => { if (player.current) { play(false); player.current.currentTime = t / 1000; } }}>Scène · {time(t)}</button>)}
                   <h3>Plages retenues · secondes</h3>
                   {m.ranges.map(([a, b], i) => (
                     <form
