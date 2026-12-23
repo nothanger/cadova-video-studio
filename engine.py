@@ -52,7 +52,9 @@ def probe(path):
     )
 
 
-def sounds(path, duration):
+def sounds(path, duration, threshold=-35, minimum=0.4):
+    if not -80 <= threshold <= -10 or not 0.1 <= minimum <= 5:
+        raise ValueError("Paramètres de silence invalides")
     log = run(
         "ffmpeg",
         "-nostdin",
@@ -64,7 +66,7 @@ def sounds(path, duration):
         "-map",
         "0:a:0",
         "-af",
-        "silencedetect=n=-35dB:d=0.4",
+        f"silencedetect=n={threshold}dB:d={minimum}",
         "-f",
         "null",
         "-",
@@ -101,14 +103,16 @@ def devices():
         raise ValueError("CADOVA_DEVICE invalide")
 
 
-def transcribe(path, report):
+def transcribe(path, report, model_name=None):
+    if model_name is not None and model_name not in ("tiny", "base", "small", "medium", "large-v3", "turbo"):
+        raise ValueError("Modèle Whisper invalide")
     from faster_whisper import WhisperModel
 
     for device in devices():
         report("Transcription · " + device.upper())
         try:
             model = WhisperModel(
-                os.getenv("CADOVA_MODEL", "tiny"),
+                model_name or os.getenv("CADOVA_MODEL", "tiny"),
                 device=device,
                 compute_type="float16" if device == "cuda" else "int8",
                 local_files_only=True,
