@@ -1,0 +1,380 @@
+import { useEffect, useState, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Layers,
+  Plus,
+  Download,
+  Film,
+  AudioLines,
+  Scissors,
+  Captions,
+  Undo2,
+  ArrowLeft,
+  ArrowRight,
+  FolderPlus,
+  Clapperboard,
+} from "lucide-react";
+type Range = [number, number];
+type Media = {
+  file: string;
+  name: string;
+  duration: number;
+  video: string;
+  audio: boolean;
+  ranges: Range[];
+  sounds?: Range[];
+  words: [number, number, string][];
+};
+type Project = {
+  id: string;
+  name: string;
+  media: Media[];
+  busy: boolean;
+  status: string;
+};
+const time = (ms: number) => (ms / 1000).toFixed(2) + " s";
+async function api(url = "/api", body?: unknown) {
+  const r = await fetch(
+    url,
+    body === undefined
+      ? {}
+      : {
+          method: "POST",
+          headers: {
+            "X-Cadova": "1",
+            ...(body instanceof FormData
+              ? {}
+              : { "Content-Type": "application/json" }),
+          },
+          body: body instanceof FormData ? body : JSON.stringify(body),
+        },
+  );
+  if (!r.ok) {
+    const msg = (await r.json()).detail;
+    throw Error(typeof msg === "string" ? msg : "Données invalides");
+  }
+  return r.json();
+}
+function Studio() {
+  const [all, set] = useState<Project[]>([]),
+    [pid, choose] = useState(""),
+    [mid, select] = useState(""),
+    [err, error] = useState(""),
+    [loading, load] = useState(""),
+    [playing, play] = useState(false);
+  const player = useRef<HTMLVideoElement>(null);
+  const p = all.find((x) => x.id === pid) || all[0],
+    m = p?.media.find((x) => x.file === mid) || p?.media[0];
+  const url = "/api/" + p?.id,
+    busy = !!loading || p?.busy;
+  async function sync() {
+    try {
+      set(await api());
+    } catch (e) {
+      error(String(e));
+    }
+  }
+  useEffect(() => {
+    sync();
+  }, []);
+  useEffect(() => {
+    if (all.some((x) => x.busy)) {
+      const t = setTimeout(sync, 900);
+      return () => clearTimeout(t);
+    }
+  }, [all]);
+  async function perform(task: () => Promise<void>, label = "Enregistrement…") {
+    error("");
+    load(label);
+    play(false);
+    try {
+      await task();
+      await sync();
+    } catch (e) {
+      error(String(e));
+    } finally {
+      load("");
+    }
+  }
+  function create() {
+    const name = prompt("Nom du projet")?.trim();
+    if (name) perform(async () => choose((await api("/api", { name })).id));
+  }
+  function edit(action: string, body: unknown = {}) {
+    perform(() => api(url + "/" + m.file + "/" + action, body));
+  }
+  const total =
+    p?.media.flatMap((x) => x.ranges).reduce((s, [a, b]) => s + b - a, 0) || 0;
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <header>
+        <Layers color="#b4a1ff" />
+        <strong>
+          Cadova <small>Video Studio</small>
+        </strong>
+        <div className="space" />
+        {p && (
+          <select
+            value={p.id}
+            onChange={(e) => {
+              choose(e.target.value);
+              play(false);
+              error("");
+            }}
+          >
+            {all.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <button onClick={create}>
+          <FolderPlus />
+          Nouveau projet
+        </button>
+      </header>
+      {!p ? (
+        <center>
+          <Clapperboard />
+          <h1>Ton studio vidéo local</h1>
+          <p>Crée un projet pour importer tes premières prises.</p>
+          <button className="accent" onClick={create}>
+            <Plus />
+            Créer un projet
+          </button>
+        </center>
+      ) : (
+        <>
+          <section>
+            <h2>{p.name}</h2>
+            <div className="space" />
+            {total > 0 && !busy && (
+              <>
+                {p.media.some((x) => x.words.length > 0) && (
+                  <a href={url + "/export/srt"}>Sous-titres SRT</a>
+                )}
+                <a className="accent" href={url + "/export/otio"}>
+                  <Download />
+                  Exporter OTIO
+                </a>
+              </>
+            )}
+          </section>
+          <main>
+            <article>
+              <h3>Médias · {p.media.length}</h3>
+              <input
+                hidden
+                ref={input}
+                type="file"
+                multiple
+                accept="audio/*,video/*"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files || []);
+                  e.target.value = "";
+                  perform(async () => {
+                    for (const f of files) {
+                      load("Import · " + f.name);
+                      const data = new FormData();
+                      data.append("file", f);
+                      await api(url + "/import", data);
+                    }
+                  });
+                }}
+              />
+              <button
+                className="add"
+                disabled={busy}
+                onClick={() => input.current?.click()}
+              >
+                <Plus />
+                Importer
+              </button>
+              {p.media.map((x) => (
+                <button
+                  key={x.file}
+                  className={"item " + (x === m ? "active" : "")}
+                  onClick={() => {
+                    select(x.file);
+                    play(false);
+                  }}
+                >
+                  {x.video ? <Film /> : <AudioLines />}
+                  <div>
+                    {x.name}
+                    <small>
+                      {x.video || "Audio"} · {time(x.duration)}
+                    </small>
+                  </div>
+                </button>
+              ))}
+            </article>
+            <article className="preview">
+              <h3>Moniteur source</h3>
+              {m ? (
+                <>
+                  <video
+                    key={m.file}
+                    controls
+                    ref={player}
+                    src={url + "/source/" + m.file}
+                    onError={() =>
+                      error(
+                        "Aperçu indisponible pour ce codec dans ce navigateur.",
+                      )
+                    }
+                    onTimeUpdate={(e) => {
+                      if (!playing) return;
+                      const v = e.currentTarget,
+                        t = v.currentTime * 1000;
+                      const next = m.ranges.find(([, b]) => b > t);
+                      if (!next) {
+                        v.pause();
+                        play(false);
+                      } else if (t + 1 < next[0])
+                        v.currentTime = next[0] / 1000;
+                    }}
+                  />
+                  <section>
+                    <button
+                      disabled={!m.ranges.length}
+                      onClick={() => {
+                        const v = player.current!;
+                        if (playing) v.pause();
+                        else {
+                          v.currentTime = m.ranges[0][0] / 1000;
+                          v.play().catch((e) => error(String(e)));
+                        }
+                        play(!playing);
+                      }}
+                    >
+                      {playing ? "Arrêter" : "Lire les extraits"}
+                    </button>
+                    <small>{m.ranges.length} extraits</small>
+                  </section>
+                </>
+              ) : (
+                <center>
+                  <Film />
+                  <p>Importe une vidéo ou un fichier audio</p>
+                </center>
+              )}
+            </article>
+            <article>
+              <h3>Pré-montage</h3>
+              {m ? (
+                <fieldset disabled={busy}>
+                  <button disabled={!m.audio} onClick={() => edit("detect")}>
+                    <AudioLines />
+                    Détecter les silences
+                  </button>
+                  {m.sounds && (
+                    <button onClick={() => edit("cut", m.sounds)}>
+                      <Scissors />
+                      Garder {m.sounds.length} extraits
+                    </button>
+                  )}
+                  <button onClick={() => edit("cut", [[0, m.duration]])}>
+                    <Undo2 />
+                    Restaurer la durée
+                  </button>
+                  <button disabled={!m.audio} onClick={() => edit("speech")}>
+                    <Captions />
+                    Transcrire
+                  </button>
+                  <p>{m.words.map((w) => w[2]).join("")}</p>
+                  <h3>Plages retenues · secondes</h3>
+                  {m.ranges.map(([a, b], i) => (
+                    <form
+                      key={m.file + "-" + a + "-" + b}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const d = new FormData(e.currentTarget);
+                        edit(
+                          "cut",
+                          m.ranges.map((r, j) =>
+                            i === j
+                              ? [
+                                  Math.round(Number(d.get("a")) * 1000),
+                                  Math.round(Number(d.get("b")) * 1000),
+                                ]
+                              : r,
+                          ),
+                        );
+                      }}
+                    >
+                      <input
+                        aria-label="Début"
+                        name="a"
+                        type="number"
+                        step=".001"
+                        required
+                        defaultValue={a / 1000}
+                      />
+                      <input
+                        aria-label="Fin"
+                        name="b"
+                        type="number"
+                        step=".001"
+                        required
+                        defaultValue={b / 1000}
+                      />
+                      <button>OK</button>
+                    </form>
+                  ))}
+                </fieldset>
+              ) : (
+                <p>Sélectionne une source.</p>
+              )}
+            </article>
+          </main>
+          <article>
+            <section>
+              <h3>Timeline · {time(total)}</h3>
+              <div className="space" />
+              {m && (
+                <>
+                  <button disabled={busy} onClick={() => edit("left")}>
+                    <ArrowLeft />
+                    Avancer
+                  </button>
+                  <button disabled={busy} onClick={() => edit("right")}>
+                    Reculer
+                    <ArrowRight />
+                  </button>
+                </>
+              )}
+            </section>
+            <div className="scroll">
+              {(["video", "audio"] as const).map((k) => (
+                <div key={k} className={"track " + k}>
+                  {k === "video" ? "V1" : "A1"}
+                  {p.media.flatMap((x) =>
+                    x.ranges.map(([a, b]) => (
+                      <button
+                        key={x.file + a}
+                        title={x.name + " · " + time(b - a)}
+                        style={{ flexGrow: b - a, opacity: x[k] ? 1 : 0.18 }}
+                        className={x === m ? "chosen" : ""}
+                        onClick={() => {
+                          select(x.file);
+                          play(false);
+                        }}
+                      >
+                        {x.name}
+                      </button>
+                    )),
+                  )}
+                </div>
+              ))}
+            </div>
+          </article>
+        </>
+      )}
+      <footer role="status">{err || loading || p?.status}</footer>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<Studio />);
