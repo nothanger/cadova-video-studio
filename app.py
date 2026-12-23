@@ -128,7 +128,7 @@ def source(pid: str, mid: str):
         )
 
 
-def process(p, m, action):
+def process(p, m, action, model=None, threshold=-35, minimum=0.4):
     def report(status):
         p["status"] = status
         with db() as c:
@@ -137,10 +137,10 @@ def process(p, m, action):
     try:
         path = root / m["file"]
         if action == "detect":
-            m["sounds"] = engine.sounds(path, m["duration"])
+            m["sounds"] = engine.sounds(path, m["duration"], threshold, minimum)
             status = "Détection terminée"
         else:
-            m["words"], device = engine.transcribe(path, report)
+            m["words"], device = engine.transcribe(path, report, model)
             status = f"{len(m['words'])} mots · {device.upper()}"
     except Exception as e:
         status = "Erreur · " + str(e)[:500]
@@ -149,7 +149,11 @@ def process(p, m, action):
 
 
 @app.post("/api/{pid}/{mid}/{action}")
-def edit(pid: str, mid: str, action: str, ranges: list[tuple[int, int]] | None = None):
+def edit(pid: str, mid: str, action: str, ranges: list[tuple[int, int]] | None = None, model: str | None = None, threshold: float = -35, minimum: float = 0.4):
+    if model is not None and model not in ('tiny', 'base', 'small', 'medium', 'large-v3', 'turbo'):
+        raise HTTPException(422, 'Modèle invalide')
+    if not -80 <= threshold <= -10 or not 0.1 <= minimum <= 5:
+        raise HTTPException(422, 'Paramètres de silence invalides')
     with db() as c:
         p = get(c, pid, True)
         m = media(p, mid)
@@ -183,7 +187,7 @@ def edit(pid: str, mid: str, action: str, ranges: list[tuple[int, int]] | None =
             p["status"] = "Montage enregistré"
         save(c, p)
     if p["busy"]:
-        app.state.pool.submit(process, p, m, action)
+        app.state.pool.submit(process, p, m, action, model, threshold, minimum)
 
 
 @app.get("/api/{pid}/export/{fmt}")
