@@ -22,3 +22,11 @@ data/
 *.mp3
 *.webm
 *.avi
+*.exe
+*.zip
+*.srt
+*.otio
+*.flac
+*.m4a
+*.ogg
+*.log

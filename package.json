@@ -1,6 +1,6 @@
 {
   "name": "cadova-video-studio",
-  "version": "0.3.0",
+  "version": "0.2.0",
   "description": "",
   "scripts": {
     "build": "tsc --noEmit --strict --jsx react-jsx --moduleResolution bundler --module esnext --target es2022 --skipLibCheck main.tsx && vite build"

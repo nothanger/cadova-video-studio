@@ -183,3 +183,59 @@ def test_movie(client, tmp_path):
     assert c.post(base + "undo").is_success
     assert wait(c)["media"][0]["ranges"] == [[0, 2000]]
     assert c.get(link).status_code == 404
+
+
+def test_av_cuts(tmp_path):
+    source = tmp_path / "avec son.mp4"
+    engine.run(
+        "ffmpeg",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=red:s=160x90:d=1[r];color=blue:s=160x90:d=1[b];[r][b]concat=n=2:v=1:a=0",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=duration=2",
+        "-c:v",
+        "libx264",
+        "-c:a",
+        "aac",
+        source,
+    )
+    item = dict(engine.probe(source), file=source.name)
+    item["ranges"] = [[200, 600], [1200, 1600]]
+    project = {"id": "output", "media": [item]}
+    engine.render(project, tmp_path, lambda _: None)
+    output = tmp_path / "output.mp4"
+    assert abs(engine.probe(output)["duration"] - 800) < 45
+    import subprocess
+
+    for pos, channel in [("0.2", 0), ("0.6", 2)]:
+        pixel = subprocess.check_output(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-ss",
+                pos,
+                "-i",
+                output,
+                "-frames:v",
+                "1",
+                "-vf",
+                "scale=1:1",
+                "-pix_fmt",
+                "rgb24",
+                "-f",
+                "rawvideo",
+                "-",
+            ]
+        )
+        assert pixel[channel] > 200
+    item["ranges"] = [[0, 1]]
+    with pytest.raises(ValueError, match="trop court"):
+        engine.render(project, tmp_path, lambda _: None)
+    assert output.exists()
