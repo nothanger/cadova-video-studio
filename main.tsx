@@ -31,6 +31,7 @@ type Project = {
   media: Media[];
   busy: boolean;
   status: string;
+  history?: unknown[];
 };
 const time = (ms: number) => (ms / 1000).toFixed(2) + " s";
 async function api(url = "/api", body?: unknown) {
@@ -344,6 +345,7 @@ function Studio() {
           <article>
             <section>
               <h3>Timeline · {time(total)}</h3>
+              <button disabled={busy || !m || !p.history?.length} onClick={() => edit("undo")}><Undo2 /> Annuler</button>
               <div className="space" />
               {m && (
                 <>
