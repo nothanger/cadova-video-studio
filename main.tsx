@@ -100,7 +100,7 @@ function Studio() {
     const name = prompt("Nom du projet")?.trim();
     if (name) perform(async () => choose((await api("/api", { name })).id));
   }
-  function edit(action: string, body: unknown = {}) {
+  function edit(action: string, body: unknown = null) {
     perform(() => api(url + "/" + m.file + "/" + action, body));
   }
   const total =
@@ -252,7 +252,10 @@ function Studio() {
                     >
                       {playing ? "Arrêter" : "Lire les extraits"}
                     </button>
-                    <small>{m.ranges.length} extraits</small>
+                    <small>
+                      {m.ranges.length} extrait
+                      {m.ranges.length === 1 ? "" : "s"}
+                    </small>
                   </section>
                 </>
               ) : (
@@ -273,7 +276,8 @@ function Studio() {
                   {m.sounds && (
                     <button onClick={() => edit("cut", m.sounds)}>
                       <Scissors />
-                      Garder {m.sounds.length} extraits
+                      Garder {m.sounds.length} extrait
+                      {m.sounds.length === 1 ? "" : "s"}
                     </button>
                   )}
                   <button onClick={() => edit("cut", [[0, m.duration]])}>
