@@ -27,6 +27,7 @@ def catalog():
 
     default = os.getenv("CADOVA_MODEL", "tiny")
     return {
+        "device": os.getenv("CADOVA_DEVICE", "auto"),
         "default": Path(default).name,
         "ready": installed(default),
         "models": {name: installed(name) for name in NAMES},

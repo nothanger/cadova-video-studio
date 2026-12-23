@@ -309,7 +309,7 @@ def test_speech_controls(client, tmp_path, monkeypatch):
 
     c = client
     url, base = sample(c, tmp_path)
-    assert c.post(base + "install?model=oops").status_code == 422
+    assert c.post(url + "/install?model=oops").status_code == 422
     assert set(c.get("/api/models").json()["models"]) == set(models.NAMES)
     start = Event()
     resume = Event()
@@ -320,7 +320,7 @@ def test_speech_controls(client, tmp_path, monkeypatch):
         check()
 
     monkeypatch.setattr(models, "fetch", fake_download)
-    c.post(base + "install?model=tiny")
+    c.post(url + "/install?model=tiny")
     assert start.wait(2)
     assert c.post(base + "cut", json=[]).status_code == 409
     assert c.post(url + "/cancel").is_success

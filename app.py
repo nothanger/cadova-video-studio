@@ -338,7 +338,7 @@ def process(
     token = engine.cancellation.set(check)
     try:
         check()
-        path = root / m["file"]
+        path = root / m["file"] if m else None
         if action == "animate":
             effects.animate(p, root, check)
             p["styled"] = uuid4().hex
@@ -396,6 +396,18 @@ def process(
         save(c, p)
 
 
+@app.post("/api/{pid}/install")
+def install_model(pid: str, model: str):
+    if model not in models.NAMES:
+        raise HTTPException(422, "Modèle invalide")
+    with db() as c:
+        p = get(c, pid, True)
+        p.update(busy=True, status="Téléchargement en attente")
+        save(c, p)
+    app.state.jobs[pid] = Event()
+    app.state.pool.submit(process, p, None, "install", model)
+
+
 @app.post("/api/{pid}/{mid}/{action}")
 def edit(
     pid: str,
@@ -408,7 +420,7 @@ def edit(
     adaptive: bool = False,
     margin: int = 0,
 ):
-    if (model is not None or action == "install") and model not in models.NAMES:
+    if model is not None and model not in models.NAMES:
         raise HTTPException(422, "Modèle invalide")
     if not 0 <= margin <= 1000:
         raise HTTPException(422, "Marge invalide")
@@ -434,8 +446,6 @@ def edit(
             p.update(busy=True, status="Analyse en attente")
         elif action == "dismiss":
             m.pop("review", None)
-        elif action == "install":
-            p.update(busy=True, status="Téléchargement en attente")
         elif action in ("detect", "speech", "scenes"):
             if action == "scenes" and not m["video"]:
                 raise HTTPException(422, "Aucune piste vidéo")

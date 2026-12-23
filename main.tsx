@@ -1,3 +1,4 @@
+import { Preferences, usePreferences, type Catalog } from "./Preferences";
 import { lazy, Suspense } from "react";
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -77,17 +78,10 @@ function Studio() {
     [err, error] = useState(""),
     [loading, load] = useState(""),
     [playing, play] = useState(false);
-  const [model, setModel] = useState(""),
-    [threshold, setThreshold] = useState(-35),
-    [minimum, setMinimum] = useState(0.4);
-  const [adaptive, auto] = useState(true),
-    [margin, pad] = useState(160),
-    [listen, setListen] = useState("");
-  const [catalog, setCatalog] = useState<{
-    default: string;
-    ready: boolean;
-    models: Record<string, boolean>;
-  }>();
+  const settings = usePreferences();
+  const { model, adaptive, margin, threshold, minimum } = settings.values;
+  const [listen, setListen] = useState("");
+  const [catalog, setCatalog] = useState<Catalog>();
   const [wordPage, pageWords] = useState(0);
   useEffect(() => {
     pageWords(0);
@@ -148,8 +142,7 @@ function Studio() {
   }
   function edit(action: string, body: unknown = null) {
     const params = new URLSearchParams();
-    if ((action === "speech" || action === "install") && model)
-      params.set("model", model);
+    if (action === "speech" && model) params.set("model", model);
     if (action === "detect") {
       params.set("adaptive", String(adaptive));
       params.set("margin", String(margin));
@@ -239,6 +232,14 @@ function Studio() {
         <>
           <section>
             <h2>{p.name}</h2>
+            <Preferences
+              {...settings}
+              catalog={catalog}
+              install={(choice) =>
+                perform(() => api(url + "/install?model=" + choice, null))
+              }
+              busy={busy}
+            />
             <button
               disabled={busy}
               onClick={() => {
@@ -444,97 +445,10 @@ function Studio() {
               <h3>Pré-montage</h3>
               {m ? (
                 <fieldset disabled={busy}>
-                  <label>
-                    Seuil automatique
-                    <input
-                      type="checkbox"
-                      checked={adaptive}
-                      onChange={(e) => auto(e.target.checked)}
-                    />
-                  </label>
-                  <label>
-                    Marge (ms)
-                    <input
-                      type="number"
-                      min="0"
-                      max="1000"
-                      value={margin}
-                      onChange={(e) => pad(+e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Seuil silence (dB){" "}
-                    <input
-                      type="number"
-                      disabled={adaptive}
-                      min={-80}
-                      max={-10}
-                      value={threshold}
-                      onChange={(e) => setThreshold(Number(e.target.value))}
-                    />
-                  </label>
-                  <label>
-                    Durée minimale (s){" "}
-                    <input
-                      type="number"
-                      min={0.1}
-                      max={5}
-                      step={0.1}
-                      value={minimum}
-                      onChange={(e) => setMinimum(Number(e.target.value))}
-                    />
-                  </label>
-                  <label>
-                    Modèle Whisper{" "}
-                    <select
-                      value={model}
-                      onChange={(e) => setModel(e.target.value)}
-                    >
-                      <option value="">
-                        {catalog?.default || "Par défaut"}{" "}
-                        {catalog?.ready ? "✓" : ""}
-                      </option>
-                      {[
-                        "tiny",
-                        "base",
-                        "small",
-                        "medium",
-                        "large-v3",
-                        "turbo",
-                      ].map((x) => (
-                        <option value={x} key={x}>
-                          {x} {catalog?.models[x] ? "✓" : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {catalog &&
-                    !(model ? catalog.models[model] : catalog.ready) && (
-                      <button
-                        onClick={() => {
-                          const choice = model || catalog.default;
-                          if (!Object.hasOwn(catalog.models, choice)) {
-                            error("Sélectionne un modèle du catalogue.");
-                            return;
-                          }
-                          if (
-                            confirm(
-                              "Télécharger " +
-                                choice +
-                                " depuis Hugging Face ? Les grands modèles peuvent occuper plusieurs Go.",
-                            )
-                          )
-                            perform(() =>
-                              api(
-                                url + "/" + m.file + "/install?model=" + choice,
-                                null,
-                              ),
-                            );
-                        }}
-                      >
-                        Télécharger {model || catalog.default}
-                      </button>
-                    )}
+                  <small>
+                    Silences · {adaptive ? "auto" : threshold + " dB"} ·{" "}
+                    {minimum}s · ±{margin} ms
+                  </small>
                   <button disabled={!m.audio} onClick={() => edit("detect")}>
                     <AudioLines />
                     Détecter les silences
@@ -602,6 +516,12 @@ function Studio() {
                       </button>
                     </details>
                   )}
+                  <small>
+                    Whisper · {model || catalog?.default} ·{" "}
+                    {(model ? catalog?.models[model] : catalog?.ready)
+                      ? "prêt"
+                      : "à installer dans Paramètres"}
+                  </small>
                   <button disabled={!m.audio} onClick={() => edit("speech")}>
                     <Captions />
                     Transcrire

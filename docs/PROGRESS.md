@@ -37,3 +37,7 @@ Le premier build Windows e12b628 a produit un EXE. Le téléchargement direct de
 ## Résilience
 
 Whisper tourne dans un processus jetable par tentative. Libération de la mémoire GPU à sa fermeture et repli CPU en mode auto si la tentative CUDA plante. La transcription Tiny réelle isolée a retrouvé les 14 mots. Annulation vérifiée dans les processus de transcription et de traitement FFmpeg. Treize tests Linux passés. La détection du niveau ambiant et la requête HTTP LM Studio peuvent attendre leur délai maximal avant arrêt.
+
+## Interface
+
+Préférences centralisées, persistées dans le navigateur, catalogue et installation de modèle avant import. Chromium a appliqué une marge de 180 ms puis lancé les deux rendus. Le test différencie la fenêtre active des boîtes de dialogue fermées.

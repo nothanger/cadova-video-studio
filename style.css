@@ -299,3 +299,29 @@ footer.error {
 progress {
   accent-color: #bdaaff;
 }
+.settings {
+  width: min(94vw, 480px);
+}
+.settings fieldset {
+  margin-top: 16px;
+}
+fieldset > small {
+  display: block;
+  margin: 10px 0;
+}
+header select {
+  max-width: 22vw;
+}
+header {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 74px;
+  padding: 12px 0;
+}
+section h2 {
+  max-width: 45%;
+  font-size: clamp(18px, 2vw, 25px);
+}
+footer.error::before {
+  color: #ffafa7;
+}

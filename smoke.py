@@ -39,6 +39,9 @@ def smoke():
                     time.sleep(0.1)
             page.goto(f"http://127.0.0.1:{port}")
             page.get_by_text("Créer un projet").click()
+            page.get_by_text("Paramètres", exact=True).click()
+            page.get_by_label("Marge de respiration").fill("180")
+            page.locator("dialog[open]").get_by_text("Fermer").click()
             page.locator("input[accept*=audio]").set_input_files(path)
             page.get_by_text("Détecter les silences").click()
             page.get_by_text("Garder 1 extrait").click()
@@ -54,7 +57,7 @@ def smoke():
             page.get_by_text("Timeline · 1.00 s").wait_for()
             page.get_by_text("Créer le MP4").click()
             page.get_by_text("Voir le montage").click(timeout=30000)
-            page.get_by_text("Fermer").click()
+            page.locator("dialog[open]").get_by_text("Fermer").click()
             with page.expect_download() as mp4:
                 page.get_by_text("Télécharger MP4").click()
             assert mp4.value.path().read_bytes()[4:8] == b"ftyp"
