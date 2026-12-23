@@ -299,3 +299,38 @@ def test_audio(client, tmp_path):
     assert c.post(base + "original").is_success
     assert "render" not in wait(c)
     assert c.get(path).content == raw
+
+
+def test_speech_controls(client, tmp_path, monkeypatch):
+    from threading import Event
+    import models
+
+    c = client
+    url, base = sample(c, tmp_path)
+    assert c.post(base + "install?model=oops").status_code == 422
+    assert set(c.get("/api/models").json()["models"]) == set(models.NAMES)
+    start = Event()
+    resume = Event()
+
+    def fake_download(name, check):
+        start.set()
+        resume.wait(3)
+        check()
+
+    monkeypatch.setattr(models, "fetch", fake_download)
+    c.post(base + "install?model=tiny")
+    assert start.wait(2)
+    assert c.post(base + "cut", json=[]).status_code == 409
+    assert c.post(url + "/cancel").is_success
+    resume.set()
+    assert wait(c)["status"] == "Traitement annulé"
+    monkeypatch.setattr(engine, "transcribe", lambda *_: ([[200, 600, " Mot"]], "cpu"))
+    c.post(base + "speech")
+    mid = wait(c)["media"][0]["file"]
+    assert c.post(
+        url + "/words/" + mid, json={"index": 0, "text": "Bonjour"}
+    ).is_success
+    assert "00:00:00,200 --> 00:00:00,600\nBonjour" in c.get(url + "/export/srt").text
+    from faster_whisper.audio import decode_audio
+
+    assert len(decode_audio(str(tmp_path / mid))) == 32000

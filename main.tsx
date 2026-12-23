@@ -74,6 +74,15 @@ function Studio() {
   const [adaptive, auto] = useState(true),
     [margin, pad] = useState(160),
     [listen, setListen] = useState("");
+  const [catalog, setCatalog] = useState<{
+    default: string;
+    ready: boolean;
+    models: Record<string, boolean>;
+  }>();
+  const [wordPage, pageWords] = useState(0);
+  useEffect(() => {
+    pageWords(0);
+  }, [mid, pid]);
   const pendingSeek = useRef<number | null>(null);
   const player = useRef<HTMLVideoElement>(null);
   const p = all.find((x) => x.id === pid) || all[0],
@@ -83,6 +92,7 @@ function Studio() {
   async function sync() {
     try {
       set(await api());
+      setCatalog(await api("/api/models"));
     } catch (e) {
       error(String(e));
     }
@@ -92,8 +102,21 @@ function Studio() {
   }, []);
   useEffect(() => {
     if (all.some((x) => x.busy)) {
-      const t = setTimeout(sync, 900);
-      return () => clearTimeout(t);
+      let active = true;
+      const t = setTimeout(async () => {
+        try {
+          const state = await api("/api/status");
+          if (!active) return;
+          if (all.some((x) => x.busy && !state[x.id]?.busy)) await sync();
+          else set(all.map((x) => ({ ...x, ...state[x.id] })));
+        } catch {
+          await sync();
+        }
+      }, 900);
+      return () => {
+        active = false;
+        clearTimeout(t);
+      };
     }
   }, [all]);
   async function perform(task: () => Promise<void>, label = "Enregistrement…") {
@@ -116,7 +139,8 @@ function Studio() {
   }
   function edit(action: string, body: unknown = null) {
     const params = new URLSearchParams();
-    if (action === "speech" && model) params.set("model", model);
+    if ((action === "speech" || action === "install") && model)
+      params.set("model", model);
     if (action === "detect") {
       params.set("adaptive", String(adaptive));
       params.set("margin", String(margin));
@@ -432,7 +456,10 @@ function Studio() {
                       value={model}
                       onChange={(e) => setModel(e.target.value)}
                     >
-                      <option value="">Par défaut</option>
+                      <option value="">
+                        {catalog?.default || "Par défaut"}{" "}
+                        {catalog?.ready ? "✓" : ""}
+                      </option>
                       {[
                         "tiny",
                         "base",
@@ -441,10 +468,39 @@ function Studio() {
                         "large-v3",
                         "turbo",
                       ].map((x) => (
-                        <option key={x}>{x}</option>
+                        <option value={x} key={x}>
+                          {x} {catalog?.models[x] ? "✓" : ""}
+                        </option>
                       ))}
                     </select>
                   </label>
+                  {catalog &&
+                    !(model ? catalog.models[model] : catalog.ready) && (
+                      <button
+                        onClick={() => {
+                          const choice = model || catalog.default;
+                          if (!Object.hasOwn(catalog.models, choice)) {
+                            error("Sélectionne un modèle du catalogue.");
+                            return;
+                          }
+                          if (
+                            confirm(
+                              "Télécharger " +
+                                choice +
+                                " depuis Hugging Face ? Les grands modèles peuvent occuper plusieurs Go.",
+                            )
+                          )
+                            perform(() =>
+                              api(
+                                url + "/" + m.file + "/install?model=" + choice,
+                                null,
+                              ),
+                            );
+                        }}
+                      >
+                        Télécharger {model || catalog.default}
+                      </button>
+                    )}
                   <button disabled={!m.audio} onClick={() => edit("detect")}>
                     <AudioLines />
                     Détecter les silences
@@ -516,7 +572,55 @@ function Studio() {
                     <Captions />
                     Transcrire
                   </button>
-                  <p>{m.words.map((w) => w[2]).join("")}</p>
+                  {!!m.words.length && (
+                    <details>
+                      <summary>Corriger · {m.words.length} mots</summary>
+                      <p>Choisis un mot pour le retrouver et le corriger.</p>
+                      <div className="words">
+                        {m.words
+                          .slice(wordPage, wordPage + 60)
+                          .map(([x, , word], i) => (
+                            <button
+                              key={i}
+                              title={time(x)}
+                              onClick={() => {
+                                if (player.current) {
+                                  player.current.pause();
+                                  player.current.currentTime = x / 1000;
+                                }
+                                const text = prompt(
+                                  "Texte à " + time(x),
+                                  word.trim(),
+                                )?.trim();
+                                if (text && text !== word.trim())
+                                  perform(() =>
+                                    api(url + "/words/" + m.file, {
+                                      index: wordPage + i,
+                                      text,
+                                    }),
+                                  );
+                              }}
+                            >
+                              {word}
+                            </button>
+                          ))}
+                      </div>
+                      <section>
+                        <button
+                          disabled={!wordPage}
+                          onClick={() => pageWords(wordPage - 60)}
+                        >
+                          Précédent
+                        </button>
+                        <button
+                          disabled={wordPage + 60 >= m.words.length}
+                          onClick={() => pageWords(wordPage + 60)}
+                        >
+                          Suivant
+                        </button>
+                      </section>
+                    </details>
+                  )}
                   <button disabled={!m.video} onClick={() => edit("scenes")}>
                     Détecter les scènes
                   </button>
@@ -666,7 +770,24 @@ function Studio() {
           </article>
         </>
       )}
-      <footer role="status">{err || loading || p?.status}</footer>
+      <footer
+        role="status"
+        className={err || p?.status.startsWith("Erreur") ? "error" : ""}
+      >
+        {err || loading || p?.status}
+        {p?.busy && (
+          <>
+            <progress />
+            <button
+              onClick={() =>
+                perform(() => api(url + "/cancel", null), "Arrêt demandé…")
+              }
+            >
+              Arrêter la tâche
+            </button>
+          </>
+        )}
+      </footer>
     </>
   );
 }

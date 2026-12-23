@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import engine
+import models
+from threading import Event
 import projects as documents
 from starlette.background import BackgroundTask
 
@@ -41,6 +43,7 @@ async def lifespan(app):
         )
     with ThreadPoolExecutor(max_workers=1) as pool:
         app.state.pool = pool
+        app.state.jobs = {}
         yield
 
 
@@ -207,17 +210,79 @@ def listen(pid: str, mid: str, start: int = 0, enhanced: bool = False):
         raise HTTPException(422, "Impossible de décoder cet extrait")
 
 
+class Cancelled(Exception):
+    pass
+
+
+@app.get("/api/models")
+def available_models():
+    return models.catalog()
+
+
+@app.post("/api/{pid}/cancel")
+def cancel(pid: str):
+    flag = app.state.jobs.get(pid)
+    if flag is None:
+        raise HTTPException(409, "Aucune tâche active")
+    flag.set()
+
+
+@app.get("/api/status")
+def statuses():
+    with db() as c:
+        return {
+            key: dict(busy=bool(busy), status=status)
+            for key, busy, status in c.execute(
+                "select id,json_extract(data,'$.busy'),json_extract(data,'$.status') from projects"
+            )
+        }
+
+
+class Correction(BaseModel):
+    index: int = Field(ge=0)
+    text: str = Field(max_length=100, pattern=r"\S")
+
+
+@app.post("/api/{pid}/words/{mid}")
+def correct(pid: str, mid: str, body: Correction):
+    with db() as c:
+        p = get(c, pid, True)
+        words = media(p, mid)["words"]
+        if body.index >= len(words):
+            raise HTTPException(422, "Mot absent")
+        old = words[body.index][2]
+        words[body.index][2] = (" " if old.startswith(" ") else "") + " ".join(
+            body.text.split()
+        )
+        p["status"] = "Sous-titres enregistrés"
+        save(c, p)
+
+
 def process(
     p, m, action, model=None, threshold=-35, minimum=0.4, adaptive=False, margin=0
 ):
+    flag = app.state.jobs[p["id"]]
+
+    def check():
+        if flag.is_set():
+            raise Cancelled()
+
     def report(status):
-        p["status"] = status
+        check()
         with db() as c:
-            save(c, p)
+            c.execute(
+                "update projects set data=json_set(data,'$.status',?) where id=?",
+                (status, p["id"]),
+            )
 
     try:
+        check()
         path = root / m["file"]
-        if action == "render":
+        if action == "install":
+            report("Téléchargement de " + model + " · Hugging Face")
+            models.fetch(model, check)
+            status = "Modèle installé · " + model
+        elif action == "render":
             engine.render(p, root, report)
             p["render"] = uuid4().hex
             status = "MP4 prêt"
@@ -237,10 +302,18 @@ def process(
         else:
             m["words"], device = engine.transcribe(path, report, model)
             status = f"{len(m['words'])} mots · {device.upper()}"
+        if action != "render":
+            check()
+    except Cancelled:
+        with db() as c:
+            p = get(c, p["id"])
+        status = "Traitement annulé"
     except Exception as e:
         status = "Erreur · " + str(e)[:500]
-    p["busy"] = False
-    report(status)
+    p.update(busy=False, status=status)
+    with db() as c:
+        app.state.jobs.pop(p["id"], None)
+        save(c, p)
 
 
 @app.post("/api/{pid}/{mid}/{action}")
@@ -255,14 +328,7 @@ def edit(
     adaptive: bool = False,
     margin: int = 0,
 ):
-    if model is not None and model not in (
-        "tiny",
-        "base",
-        "small",
-        "medium",
-        "large-v3",
-        "turbo",
-    ):
+    if (model is not None or action == "install") and model not in models.NAMES:
         raise HTTPException(422, "Modèle invalide")
     if not 0 <= margin <= 1000:
         raise HTTPException(422, "Marge invalide")
@@ -282,6 +348,8 @@ def edit(
             if not any(x["ranges"] for x in items):
                 raise HTTPException(422, "Montage vide")
             p.update(busy=True, status="Rendu en attente")
+        elif action == "install":
+            p.update(busy=True, status="Téléchargement en attente")
         elif action in ("detect", "speech", "scenes"):
             if action == "scenes" and not m["video"]:
                 raise HTTPException(422, "Aucune piste vidéo")
@@ -321,6 +389,7 @@ def edit(
             p["status"] = "Montage enregistré"
         save(c, p)
     if p["busy"]:
+        app.state.jobs[pid] = Event()
         app.state.pool.submit(
             process, p, m, action, model, threshold, minimum, adaptive, margin
         )

@@ -278,3 +278,24 @@ audio {
 details button {
   margin: 6px 0;
 }
+.words button {
+  display: inline;
+  padding: 3px;
+  margin: 2px;
+  background: #282739;
+}
+footer {
+  position: sticky;
+  bottom: 0;
+  background: #101115;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+footer.error {
+  color: #ffafa7;
+}
+progress {
+  accent-color: #bdaaff;
+}

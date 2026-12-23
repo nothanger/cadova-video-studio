@@ -4,6 +4,7 @@ import re
 import subprocess
 
 import opentimelineio as otio
+from models import NAMES
 
 
 def run(*args):
@@ -133,14 +134,7 @@ def devices():
 
 
 def transcribe(path, report, model_name=None):
-    if model_name is not None and model_name not in (
-        "tiny",
-        "base",
-        "small",
-        "medium",
-        "large-v3",
-        "turbo",
-    ):
+    if model_name is not None and model_name not in NAMES:
         raise ValueError("Modèle Whisper invalide")
     from faster_whisper import WhisperModel
 
@@ -153,14 +147,23 @@ def transcribe(path, report, model_name=None):
                 compute_type="float16" if device == "cuda" else "int8",
                 local_files_only=True,
             )
-            segments, _ = model.transcribe(
+            segments, info = model.transcribe(
                 str(path), vad_filter=True, word_timestamps=True
             )
-            return [
-                [round(w.start * 1000), round(w.end * 1000), w.word]
-                for s in segments
-                for w in s.words or []
-            ], device
+            words = []
+            percent = -1
+            for segment in segments:
+                words.extend(
+                    [round(w.start * 1000), round(w.end * 1000), w.word]
+                    for w in segment.words or []
+                )
+                progress = min(99, int(100 * segment.end / max(0.01, info.duration)))
+                if progress != percent:
+                    percent = progress
+                    report(
+                        f"Transcription · {device.upper()} · {percent} % · {len(words)} mots"
+                    )
+            return words, device
         except (RuntimeError, OSError) as exc:
             if device == "cpu" or os.getenv("CADOVA_DEVICE", "auto") != "auto":
                 raise RuntimeError(

@@ -17,3 +17,7 @@ Rétablissement, annulation et ordre des sources conservés. Une sauvegarde ZIP 
 ## Audio
 
 Seuil adaptatif calculé sur les crêtes des 60 premières secondes, marge réglable pour protéger les respirations, aperçu WAV avant/après et filtres FFmpeg facultatifs sur le MP4 par source. Neuf tests passés. La normalisation en une passe vise −16 LUFS par extrait, sans garantie de mesure sur tout le programme. OTIO référence le son original.
+
+## Whisper
+
+Six modèles autorisés, état du cache, téléchargement volontaire, suivi par segment, annulation coopérative et correction des mots en conservant les horodatages. Dix tests et Chromium passés. La première transcription réelle avec PyAV 19.1 échouait sur metadata_errors. PyAV 16.1 fixé, test de décodage ajouté. Tiny téléchargé hors Git (75 Mo) a reconnu les 14 mots anglais de la voix synthétique FFmpeg flite sur CPU. Les cinq autres modèles, le français et CUDA restent à vérifier.
