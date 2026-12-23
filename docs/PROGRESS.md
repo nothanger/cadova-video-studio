@@ -13,3 +13,7 @@ Inno Setup par utilisateur avec raccourcis et interface compilée, lanceur contr
 ## Persistance
 
 Rétablissement, annulation et ordre des sources conservés. Une sauvegarde ZIP contient le document et les médias. La restauration crée une copie avec de nouveaux identifiants, les plages, l’option audio et les mots. Elle écarte les caches et l’historique de l’ancien projet. Contrôle d’origine, d’hôte et du redémarrage après interruption. Huit tests Linux passés.
+
+## Audio
+
+Seuil adaptatif calculé sur les crêtes des 60 premières secondes, marge réglable pour protéger les respirations, aperçu WAV avant/après et filtres FFmpeg facultatifs sur le MP4 par source. Neuf tests passés. La normalisation en une passe vise −16 LUFS par extrait, sans garantie de mesure sur tout le programme. OTIO référence le son original.

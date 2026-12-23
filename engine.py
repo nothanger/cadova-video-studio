@@ -274,7 +274,8 @@ def render(project, root, report):
                 "-vf",
                 "fps=25,scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration=1",
                 "-af",
-                "aresample=48000:async=1:first_pts=0,apad",
+                (VOICE_FILTER + "," if m.get("enhanced") else "")
+                + "aresample=48000:async=1:first_pts=0,apad",
                 "-ac",
                 "2",
                 "-c:v",
@@ -315,3 +316,89 @@ def render(project, root, report):
             output,
         )
         output.replace(root / (project["id"] + ".mp4"))
+
+
+VOICE_FILTER = "highpass=f=70,afftdn=nr=10:nf=-40,acompressor=threshold=0.1:ratio=3:attack=15:release=200,loudnorm=I=-16:LRA=9:TP=-1.5"
+
+
+def audio_preview(path, start, enhanced):
+    opts = ["-af", VOICE_FILTER] if enhanced else []
+    return subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-nostdin",
+            "-protocol_whitelist",
+            "file",
+            "-ss",
+            str(start / 1000),
+            "-t",
+            "12",
+            "-i",
+            path,
+            "-map",
+            "0:a:0",
+            *opts,
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            "-f",
+            "wav",
+            "pipe:1",
+        ],
+        capture_output=True,
+        check=True,
+        timeout=60,
+    ).stdout
+
+
+def room_threshold(path):
+    """Estimate the quietest fifth of 100 ms peak levels over up to one minute."""
+    import numpy as np
+
+    raw = subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-nostdin",
+            "-protocol_whitelist",
+            "file",
+            "-t",
+            "60",
+            "-i",
+            path,
+            "-map",
+            "0:a:0",
+            "-ar",
+            "8000",
+            "-ac",
+            "1",
+            "-f",
+            "f32le",
+            "pipe:1",
+        ],
+        capture_output=True,
+        check=True,
+        timeout=90,
+    ).stdout
+    data = np.frombuffer(raw, dtype="<f4")
+    if len(data) < 800:
+        return -35
+    peaks = np.abs(data[: len(data) // 800 * 800].reshape(-1, 800)).max(axis=1)
+    floor = 20 * np.log10(max(1e-6, float(np.percentile(peaks, 20))))
+    return round(max(-55, min(-30, floor + 7)))
+
+
+def preserve_pauses(ranges, duration, margin):
+    kept = []
+    for a, b in ranges:
+        start = max(0, a - margin)
+        end = min(duration, b + margin)
+        if kept and start <= kept[-1][1]:
+            kept[-1][1] = end
+        else:
+            kept.append([start, end])
+    return kept

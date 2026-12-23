@@ -279,3 +279,23 @@ def test_recovery(client, tmp_path):
             p["status"].startswith("Interrompu") and not p["busy"]
             for p in restarted.get("/api").json()
         )
+
+
+def test_audio(client, tmp_path):
+    c = client
+    url, base = sample(c, tmp_path)
+    assert c.post(base + "detect?adaptive=true&margin=160").is_success
+    m = wait(c)["media"][0]
+    assert -55 <= m["threshold"] <= -30
+    assert engine.preserve_pauses([[100, 300], [400, 600]], 700, 100) == [[0, 700]]
+    path = url + "/listen/" + m["file"]
+    raw = c.get(path).content
+    enhanced = c.get(path + "?enhanced=true").content
+    assert raw[:4] == enhanced[:4] == b"RIFF" and raw != enhanced
+    assert c.post(base + "enhance").is_success
+    assert wait(c)["media"][0]["enhanced"]
+    assert c.post(base + "render").is_success
+    assert wait(c)["status"] == "MP4 prêt"
+    assert c.post(base + "original").is_success
+    assert "render" not in wait(c)
+    assert c.get(path).content == raw

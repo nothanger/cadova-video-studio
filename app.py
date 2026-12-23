@@ -192,7 +192,24 @@ def movie(pid: str, version: str, download: bool = False):
     )
 
 
-def process(p, m, action, model=None, threshold=-35, minimum=0.4):
+@app.get("/api/{pid}/listen/{mid}")
+def listen(pid: str, mid: str, start: int = 0, enhanced: bool = False):
+    with db() as c:
+        m = media(get(c, pid), mid)
+    if not m["audio"] or not 0 <= start < m["duration"]:
+        raise HTTPException(422, "Extrait indisponible")
+    try:
+        return Response(
+            engine.audio_preview(root / m["file"], start, enhanced),
+            media_type="audio/wav",
+        )
+    except Exception:
+        raise HTTPException(422, "Impossible de décoder cet extrait")
+
+
+def process(
+    p, m, action, model=None, threshold=-35, minimum=0.4, adaptive=False, margin=0
+):
     def report(status):
         p["status"] = status
         with db() as c:
@@ -205,7 +222,14 @@ def process(p, m, action, model=None, threshold=-35, minimum=0.4):
             p["render"] = uuid4().hex
             status = "MP4 prêt"
         elif action == "detect":
-            m["sounds"] = engine.sounds(path, m["duration"], threshold, minimum)
+            if adaptive:
+                threshold = engine.room_threshold(path)
+            m["sounds"] = engine.preserve_pauses(
+                engine.sounds(path, m["duration"], threshold, minimum),
+                m["duration"],
+                margin,
+            )
+            m["threshold"] = threshold
             status = "Détection terminée"
         elif action == "scenes":
             m["scenes"] = engine.scenes(path, m["duration"])
@@ -228,6 +252,8 @@ def edit(
     model: str | None = None,
     threshold: float = -35,
     minimum: float = 0.4,
+    adaptive: bool = False,
+    margin: int = 0,
 ):
     if model is not None and model not in (
         "tiny",
@@ -238,6 +264,8 @@ def edit(
         "turbo",
     ):
         raise HTTPException(422, "Modèle invalide")
+    if not 0 <= margin <= 1000:
+        raise HTTPException(422, "Marge invalide")
     if not -80 <= threshold <= -10 or not 0.1 <= minimum <= 5:
         raise HTTPException(422, "Paramètres de silence invalides")
     with db() as c:
@@ -267,6 +295,11 @@ def edit(
                 if action == "scenes"
                 else "Chargement du modèle local",
             )
+        elif action in ("enhance", "original"):
+            if not m["audio"]:
+                raise HTTPException(422, "Aucun son")
+            p.pop("render", None)
+            m["enhanced"] = action == "enhance"
         elif action == "cut":
             try:
                 documents.validate_ranges(ranges, m["duration"])
@@ -288,7 +321,9 @@ def edit(
             p["status"] = "Montage enregistré"
         save(c, p)
     if p["busy"]:
-        app.state.pool.submit(process, p, m, action, model, threshold, minimum)
+        app.state.pool.submit(
+            process, p, m, action, model, threshold, minimum, adaptive, margin
+        )
 
 
 @app.get("/api/{pid}/export/{fmt}")

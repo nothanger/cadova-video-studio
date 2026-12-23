@@ -22,6 +22,8 @@ type Media = {
   video: string;
   audio: boolean;
   ranges: Range[];
+  enhanced?: boolean;
+  threshold?: number;
   sounds?: Range[];
   scenes?: number[];
   words: [number, number, string][];
@@ -69,6 +71,9 @@ function Studio() {
   const [model, setModel] = useState(""),
     [threshold, setThreshold] = useState(-35),
     [minimum, setMinimum] = useState(0.4);
+  const [adaptive, auto] = useState(true),
+    [margin, pad] = useState(160),
+    [listen, setListen] = useState("");
   const pendingSeek = useRef<number | null>(null);
   const player = useRef<HTMLVideoElement>(null);
   const p = all.find((x) => x.id === pid) || all[0],
@@ -113,6 +118,8 @@ function Studio() {
     const params = new URLSearchParams();
     if (action === "speech" && model) params.set("model", model);
     if (action === "detect") {
+      params.set("adaptive", String(adaptive));
+      params.set("margin", String(margin));
       params.set("threshold", String(threshold));
       params.set("minimum", String(minimum));
     }
@@ -380,9 +387,28 @@ function Studio() {
               {m ? (
                 <fieldset disabled={busy}>
                   <label>
+                    Seuil automatique
+                    <input
+                      type="checkbox"
+                      checked={adaptive}
+                      onChange={(e) => auto(e.target.checked)}
+                    />
+                  </label>
+                  <label>
+                    Marge (ms)
+                    <input
+                      type="number"
+                      min="0"
+                      max="1000"
+                      value={margin}
+                      onChange={(e) => pad(+e.target.value)}
+                    />
+                  </label>
+                  <label>
                     Seuil silence (dB){" "}
                     <input
                       type="number"
+                      disabled={adaptive}
                       min={-80}
                       max={-10}
                       value={threshold}
@@ -424,6 +450,9 @@ function Studio() {
                     Détecter les silences
                   </button>
                   {m.sounds && (
+                    <small>Seuil utilisé · {m.threshold ?? "—"} dB</small>
+                  )}
+                  {m.sounds && (
                     <button onClick={() => edit("cut", m.sounds)}>
                       <Scissors />
                       Garder {m.sounds.length} extrait
@@ -434,6 +463,55 @@ function Studio() {
                     <Undo2 />
                     Restaurer la durée
                   </button>
+                  {m.audio && (
+                    <details>
+                      <summary>
+                        Voix · {m.enhanced ? "traitée" : "originale"}
+                      </summary>
+                      <p>Écoute jusqu’à 12 secondes depuis le curseur.</p>
+                      <section>
+                        {["Avant", "Après"].map((label, i) => (
+                          <button
+                            key={i}
+                            onClick={() => {
+                              player.current?.pause();
+                              setListen(
+                                url +
+                                  "/listen/" +
+                                  m.file +
+                                  "?start=" +
+                                  Math.floor(
+                                    (player.current?.currentTime || 0) * 1000,
+                                  ) +
+                                  "&enhanced=" +
+                                  !!i,
+                              );
+                            }}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </section>
+                      {listen.includes(m.file) && (
+                        <audio
+                          key={listen}
+                          src={listen}
+                          controls
+                          autoPlay
+                          onError={() => error("Extrait audio indisponible")}
+                        />
+                      )}
+                      <button
+                        onClick={() =>
+                          edit(m.enhanced ? "original" : "enhance")
+                        }
+                      >
+                        {m.enhanced
+                          ? "Revenir au son original"
+                          : "Nettoyer et normaliser le MP4"}
+                      </button>
+                    </details>
+                  )}
                   <button disabled={!m.audio} onClick={() => edit("speech")}>
                     <Captions />
                     Transcrire
