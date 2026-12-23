@@ -89,13 +89,30 @@ def sounds(path, duration, threshold=-35, minimum=0.4):
 def scenes(path, duration, sensitivity=0.35):
     if not 0.05 <= sensitivity <= 0.95:
         raise ValueError("Sensibilité invalide")
-    log = run("ffmpeg", "-nostdin", "-hide_banner", "-protocol_whitelist",
-              "file", "-i", path, "-map", "0:v:0", "-an",
-              "-vf", f"select=gt(scene\\,{sensitivity}),showinfo",
-              "-f", "null", "-").stderr
-    return sorted({round(float(t) * 1000) for t in
-                   re.findall(r"pts_time:([-+\\d.eE]+)", log)
-                   if 0 < float(t) * 1000 < duration})
+    log = run(
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-protocol_whitelist",
+        "file",
+        "-i",
+        path,
+        "-map",
+        "0:v:0",
+        "-an",
+        "-vf",
+        f"select=gt(scene\\,{sensitivity}),showinfo",
+        "-f",
+        "null",
+        "-",
+    ).stderr
+    return sorted(
+        {
+            round(float(t) * 1000)
+            for t in re.findall(r"pts_time:([-+\d.eE]+)", log)
+            if 0 < float(t) * 1000 < duration
+        }
+    )
 
 
 def devices():
@@ -116,7 +133,14 @@ def devices():
 
 
 def transcribe(path, report, model_name=None):
-    if model_name is not None and model_name not in ("tiny", "base", "small", "medium", "large-v3", "turbo"):
+    if model_name is not None and model_name not in (
+        "tiny",
+        "base",
+        "small",
+        "medium",
+        "large-v3",
+        "turbo",
+    ):
         raise ValueError("Modèle Whisper invalide")
     from faster_whisper import WhisperModel
 
@@ -200,3 +224,94 @@ def export(project, root):
         f"{i}\n{stamp(x)} --> {stamp(y)}\n{s.strip()}\n\n"
         for i, (x, y, s) in enumerate(cues, 1)
     )
+
+
+def render(project, root, report):
+    """Bound memory by normalizing one clip at a time. Encode AAC only once."""
+    from tempfile import TemporaryDirectory
+    from pathlib import Path
+
+    clips = [(m, a, b) for m in project["media"] for a, b in m["ranges"]]
+    if not clips:
+        raise ValueError("Montage vide")
+    base = ["ffmpeg", "-nostdin", "-v", "error"]
+    with TemporaryDirectory(dir=root) as folder:
+        work = Path(folder)
+        elapsed = 0
+        lines = []
+        for i, (m, a, b) in enumerate(clips):
+            report(f"Rendu MP4 · extrait {i + 1}/{len(clips)}")
+            # Quantize cumulative boundaries to avoid drift across successive edits.
+            frames = round((elapsed + b - a) / 40) - round(elapsed / 40)
+            elapsed += b - a
+            if frames < 1:
+                raise ValueError(
+                    "Extrait trop court pour 25 i/s. Conserver au moins 40 ms."
+                )
+            duration = f"{frames / 25:.3f}"
+            args = [
+                *base,
+                "-protocol_whitelist",
+                "file",
+                "-ss",
+                str(a / 1000),
+                "-t",
+                str((b - a) / 1000),
+                "-i",
+                root / m["file"],
+            ]
+            if not m["video"]:
+                args.extend(["-f", "lavfi", "-i", "color=black:s=1280x720:r=25"])
+            if not m["audio"]:
+                args.extend(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"])
+            name = f"clip{i}.mkv"
+            run(
+                *args,
+                "-map",
+                "0:V:0" if m["video"] else "1:v",
+                "-map",
+                "0:a:0" if m["audio"] else "1:a",
+                "-vf",
+                "fps=25,scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration=1",
+                "-af",
+                "aresample=48000:async=1:first_pts=0,apad",
+                "-ac",
+                "2",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "19",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "pcm_s16le",
+                "-t",
+                duration,
+                work / name,
+            )
+            lines.extend([f"file {name}", f"duration {duration}"])
+        report("Assemblage du MP4")
+        manifest = work / "clips.txt"
+        manifest.write_text("\n".join(lines) + "\n", encoding="ascii")
+        output = work / "final.mp4"
+        run(
+            *base,
+            "-f",
+            "concat",
+            "-safe",
+            "1",
+            "-i",
+            manifest,
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-movflags",
+            "+faststart",
+            output,
+        )
+        output.replace(root / (project["id"] + ".mp4"))

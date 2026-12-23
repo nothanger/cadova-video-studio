@@ -141,3 +141,45 @@ def test_gpu_fallback(monkeypatch):
     monkeypatch.setattr(faster_whisper, "WhisperModel", Model)
     assert engine.transcribe("test", lambda _: None) == ([], "cpu")
     assert attempts == [("cuda", "float16"), ("cpu", "int8")]
+
+
+def test_movie(client, tmp_path):
+    c = client
+    url = "/api/" + c.post("/api", json={"name": "Film"}).json()["id"]
+    assert c.post(url + "/rename", json={"name": "Version 2"}).is_success
+    assert wait(c)["name"] == "Version 2"
+    video = tmp_path / "test.mkv"
+    engine.run(
+        "ffmpeg",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=red:s=160x90:d=1[r];color=blue:s=160x90:d=1[b];[r][b]concat=n=2:v=1:a=0",
+        "-c:v",
+        "ffv1",
+        video,
+    )
+    audio = tmp_path / "audio.wav"
+    engine.run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=1", audio)
+    for path in (video, audio):
+        assert c.post(
+            url + "/import", files={"file": (path.name, path.read_bytes())}
+        ).is_success
+    base = url + "/" + wait(c)["media"][0]["file"] + "/"
+    c.post(base + "scenes")
+    assert wait(c)["media"][0]["scenes"] == [1000]
+    assert c.post(base + "cut", json=[[0, 480], [1520, 2000]]).is_success
+    assert c.post(base + "render").is_success
+    p = wait(c)
+    assert p["status"] == "MP4 prêt", p["status"]
+    link = url + "/movie/" + p["render"]
+    file = tmp_path / "export.mp4"
+    file.write_bytes(c.get(link).content)
+    info = engine.probe(file)
+    assert info["audio"] and info["video"] and abs(info["duration"] - 1960) < 50
+    assert c.get(link, headers={"Range": "bytes=0-9"}).status_code == 206
+    assert c.post(base + "undo").is_success
+    assert wait(c)["media"][0]["ranges"] == [[0, 2000]]
+    assert c.get(link).status_code == 404

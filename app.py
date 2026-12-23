@@ -109,6 +109,7 @@ def upload(pid: str, file: UploadFile):
         m = dict(name=name, file=path.name, **engine.probe(path))
         with db() as c:
             p = get(c, pid, True)
+            p.pop("render", None)
             p["media"].append(m)
             p["status"] = "Import terminé"
             save(c, p)
@@ -128,6 +129,26 @@ def source(pid: str, mid: str):
         )
 
 
+@app.post("/api/{pid}/rename")
+def rename(pid: str, body: Name):
+    with db() as c:
+        p = get(c, pid, True)
+        p["name"] = body.name.strip()
+        save(c, p)
+
+
+@app.get("/api/{pid}/movie/{version}")
+def movie(pid: str, version: str, download: bool = False):
+    with db() as c:
+        p = get(c, pid)
+    path = root / (p["id"] + ".mp4")
+    if version != p.get("render") or not path.is_file():
+        raise HTTPException(404, "Relancer le rendu")
+    return FileResponse(
+        path, media_type="video/mp4", filename="cadova.mp4" if download else None
+    )
+
+
 def process(p, m, action, model=None, threshold=-35, minimum=0.4):
     def report(status):
         p["status"] = status
@@ -136,7 +157,11 @@ def process(p, m, action, model=None, threshold=-35, minimum=0.4):
 
     try:
         path = root / m["file"]
-        if action == "detect":
+        if action == "render":
+            engine.render(p, root, report)
+            p["render"] = uuid4().hex
+            status = "MP4 prêt"
+        elif action == "detect":
             m["sounds"] = engine.sounds(path, m["duration"], threshold, minimum)
             status = "Détection terminée"
         elif action == "scenes":
@@ -152,11 +177,26 @@ def process(p, m, action, model=None, threshold=-35, minimum=0.4):
 
 
 @app.post("/api/{pid}/{mid}/{action}")
-def edit(pid: str, mid: str, action: str, ranges: list[tuple[int, int]] | None = None, model: str | None = None, threshold: float = -35, minimum: float = 0.4):
-    if model is not None and model not in ('tiny', 'base', 'small', 'medium', 'large-v3', 'turbo'):
-        raise HTTPException(422, 'Modèle invalide')
+def edit(
+    pid: str,
+    mid: str,
+    action: str,
+    ranges: list[tuple[int, int]] | None = None,
+    model: str | None = None,
+    threshold: float = -35,
+    minimum: float = 0.4,
+):
+    if model is not None and model not in (
+        "tiny",
+        "base",
+        "small",
+        "medium",
+        "large-v3",
+        "turbo",
+    ):
+        raise HTTPException(422, "Modèle invalide")
     if not -80 <= threshold <= -10 or not 0.1 <= minimum <= 5:
-        raise HTTPException(422, 'Paramètres de silence invalides')
+        raise HTTPException(422, "Paramètres de silence invalides")
     with db() as c:
         p = get(c, pid, True)
         m = media(p, mid)
@@ -164,9 +204,20 @@ def edit(pid: str, mid: str, action: str, ranges: list[tuple[int, int]] | None =
         index = items.index(m)
         if action in ("cut", "left", "right"):
             history = p.setdefault("history", [])
-            history.append([{"file": x["file"], "ranges": [list(r) for r in x["ranges"]]} for x in items])
+            history.append(
+                [
+                    {"file": x["file"], "ranges": [list(r) for r in x["ranges"]]}
+                    for x in items
+                ]
+            )
             del history[:-50]
-        if action in ("detect", "speech", "scenes"):
+        if action in ("cut", "undo", "left", "right"):
+            p.pop("render", None)
+        if action == "render":
+            if not any(x["ranges"] for x in items):
+                raise HTTPException(422, "Montage vide")
+            p.update(busy=True, status="Rendu en attente")
+        elif action in ("detect", "speech", "scenes"):
             if action == "scenes" and not m["video"]:
                 raise HTTPException(422, "Aucune piste vidéo")
             if action != "scenes" and not m["audio"]:
@@ -175,6 +226,8 @@ def edit(pid: str, mid: str, action: str, ranges: list[tuple[int, int]] | None =
                 busy=True,
                 status="Analyse des silences"
                 if action == "detect"
+                else "Analyse des scènes"
+                if action == "scenes"
                 else "Chargement du modèle local",
             )
         elif action == "cut":
