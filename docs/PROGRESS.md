@@ -5,3 +5,7 @@ Base 956e484, neuf commits après la 0.1. Audit initial du moteur, de l’API, d
 ## Montage et rendu
 
 Découpe au curseur et par scène, retrait, renommage, rendu MP4 CPU 720p25 H.264/AAC à partir des plages, prévisualisation et téléchargement. Sept tests Linux passés dont vérification des couleurs après coupe, sources muettes et audio seul. Chromium a téléchargé OTIO et MP4. Verify.ps1 reste à valider sur Windows.
+
+## Distribution
+
+Inno Setup par utilisateur avec raccourcis et interface compilée, lanceur contrôlant FFmpeg et Python, installation pip au premier démarrage, workflow Windows avec tests et artefact. Le dossier de données reste hors du répertoire désinstallé. Vérification Linux de l’import du lanceur. EXE et installation sur PC à confirmer.
